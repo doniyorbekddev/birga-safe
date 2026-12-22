@@ -218,9 +218,36 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
 
     loadInitialData();
 
+    // Auto-sync across browser tabs when localStorage changes
+    const handleStorageSync = (e: StorageEvent) => {
+      if (e.key === STORAGE_KEY && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue) as Incident[];
+          if (Array.isArray(parsed) && parsed.length > 0 && isMounted) {
+            setIncidents(parsed);
+          }
+        } catch {
+          // ignore
+        }
+      }
+    };
+    window.addEventListener("storage", handleStorageSync);
+
+    // Auto-refresh when returning to the tab or regaining internet
+    const handleVisibilityOrOnline = () => {
+      if (document.visibilityState === "visible" && client) {
+        loadInitialData();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityOrOnline);
+    window.addEventListener("online", handleVisibilityOrOnline);
+
     if (!client) {
       return () => {
         isMounted = false;
+        window.removeEventListener("storage", handleStorageSync);
+        document.removeEventListener("visibilitychange", handleVisibilityOrOnline);
+        window.removeEventListener("online", handleVisibilityOrOnline);
       };
     }
 
@@ -279,6 +306,9 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       isMounted = false;
+      window.removeEventListener("storage", handleStorageSync);
+      document.removeEventListener("visibilitychange", handleVisibilityOrOnline);
+      window.removeEventListener("online", handleVisibilityOrOnline);
       client.removeChannel(channel);
     };
   }, []);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, DragEvent, ChangeEvent } from "react";
+import { useState, useRef, useEffect, useCallback, DragEvent, ChangeEvent } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   Code2,
   Mail,
+  LocateFixed,
 } from "lucide-react";
 import { useIncidents } from "@/context/IncidentContext";
 import { useAuth } from "@/context/AuthContext";
@@ -112,6 +113,7 @@ export default function ReportPage() {
     lat: TASHKENT_DISTRICTS[0].lat,
     lng: TASHKENT_DISTRICTS[0].lng,
   });
+  const [gpsStatus, setGpsStatus] = useState<"idle" | "detecting" | "detected" | "fallback">("idle");
   const [comment, setComment] = useState("");
   const [notifyEmail, setNotifyEmail] = useState("");
 
@@ -121,6 +123,99 @@ export default function ReportPage() {
   const [submittedId, setSubmittedId] = useState<string | null>(null);
   const [emailStatus, setEmailStatus] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const detectGpsLocation = useCallback(() => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setGpsStatus("fallback");
+      return;
+    }
+    setGpsStatus("detecting");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(5));
+        const lng = Number(pos.coords.longitude.toFixed(5));
+        // If user is within Tashkent region bounds, use exact GPS; otherwise keep nearest Tashkent district
+        const isNearTashkent =
+          lat >= 41.05 && lat <= 41.55 && lng >= 68.9 && lng <= 69.65;
+        if (isNearTashkent) {
+          setCoords({ lat, lng });
+          const nearest = findNearestDistrict(lat, lng);
+          setSelectedDistrict(nearest.name);
+        }
+        setGpsStatus("detected");
+      },
+      () => {
+        setGpsStatus("fallback");
+      },
+      { enableHighAccuracy: true, timeout: 6000 }
+    );
+  }, []);
+
+  // Automatically detect user GPS on page load
+  useEffect(() => {
+    detectGpsLocation();
+  }, [detectGpsLocation]);
+
+  const runAnalysis = useCallback(
+    async (override?: {
+      imageBase64?: string | null;
+      mimeType?: string;
+      fileName?: string;
+      district?: string;
+      comment?: string;
+    }) => {
+      const img = override?.imageBase64 !== undefined ? override.imageBase64 : imagePreview;
+      const cmt = override?.comment !== undefined ? override.comment : comment;
+      if (!img && !cmt.trim()) {
+        setErrorMsg("Tahlil qilish uchun rasm yuklang yoki qisqa izoh kiriting.");
+        return;
+      }
+      setErrorMsg(null);
+      setIsAnalyzing(true);
+      setAnalysis(null);
+
+      try {
+        const res = await fetch("/api/analyze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            imageBase64: img,
+            mimeType: override?.mimeType || imageMime,
+            comment: cmt,
+            district: override?.district || selectedDistrict,
+            fileName: override?.fileName || fileName,
+          }),
+        });
+
+        if (!res.ok) {
+          let serverDetail = `HTTP ${res.status}`;
+          try {
+            const errJson = (await res.json()) as {
+              error?: string;
+              details?: string;
+            };
+            serverDetail = errJson.error || errJson.details || serverDetail;
+          } catch {
+            const errText = await res.text().catch(() => "");
+            if (errText) serverDetail = `${serverDetail}: ${errText.slice(0, 140)}`;
+          }
+          throw new Error(`Tahlil serverida xatolik (${serverDetail})`);
+        }
+
+        const data = (await res.json()) as AIAnalysisResult;
+        setAnalysis(data);
+      } catch (err) {
+        setErrorMsg(
+          err instanceof Error
+            ? err.message
+            : "AI tahlilida kutilmagan xatolik yuz berdi."
+        );
+      } finally {
+        setIsAnalyzing(false);
+      }
+    },
+    [imagePreview, comment, imageMime, selectedDistrict, fileName]
+  );
 
   const handleFile = async (file: File) => {
     if (!file.type.startsWith("image/")) {
@@ -136,6 +231,14 @@ export default function ReportPage() {
       const { dataUrl, mimeType } = await compressImageFile(file, 1024, 0.75);
       setImagePreview(dataUrl);
       setImageMime(mimeType);
+      // Automatically run AI analysis immediately after photo upload!
+      void runAnalysis({
+        imageBase64: dataUrl,
+        mimeType,
+        fileName: file.name,
+        district: selectedDistrict,
+        comment,
+      });
     } catch (err) {
       console.error("Image compression error:", err);
       setErrorMsg(
@@ -173,53 +276,7 @@ export default function ReportPage() {
   };
 
   const handleAnalyze = async () => {
-    if (!imagePreview && !comment.trim()) {
-      setErrorMsg("Tahlil qilish uchun rasm yuklang yoki qisqa izoh kiriting.");
-      return;
-    }
-    setErrorMsg(null);
-    setIsAnalyzing(true);
-    setAnalysis(null);
-
-    try {
-      const res = await fetch("/api/analyze", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          imageBase64: imagePreview,
-          mimeType: imageMime,
-          comment,
-          district: selectedDistrict,
-          fileName,
-        }),
-      });
-
-      if (!res.ok) {
-        let serverDetail = `HTTP ${res.status}`;
-        try {
-          const errJson = (await res.json()) as {
-            error?: string;
-            details?: string;
-          };
-          serverDetail = errJson.error || errJson.details || serverDetail;
-        } catch {
-          const errText = await res.text().catch(() => "");
-          if (errText) serverDetail = `${serverDetail}: ${errText.slice(0, 140)}`;
-        }
-        throw new Error(`Tahlil serverida xatolik (${serverDetail})`);
-      }
-
-      const data = (await res.json()) as AIAnalysisResult;
-      setAnalysis(data);
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : "AI tahlilida kutilmagan xatolik yuz berdi."
-      );
-    } finally {
-      setIsAnalyzing(false);
-    }
+    await runAnalysis();
   };
 
   const handleConfirmAndPublish = () => {
@@ -458,12 +515,29 @@ export default function ReportPage() {
           {/* 2. Location & Mini-map */}
           <div className="rounded-2xl border border-[#1F2937] bg-[#111827] p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-              <h2 className="text-sm font-semibold text-white">
-                2. Tuman va aniq koordinatalar
-              </h2>
-              <span className="font-mono text-xs text-[#3B82F6]">
-                {coords.lat.toFixed(4)}°N, {coords.lng.toFixed(4)}°E
-              </span>
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-semibold text-white">
+                  2. Tuman va aniq koordinatalar
+                </h2>
+                {gpsStatus === "detected" && (
+                  <span className="rounded-md bg-[#10B981]/15 px-2 py-0.5 text-[10px] font-semibold text-[#10B981] border border-[#10B981]/30">
+                    GPS avtomatik aniqlandi
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={detectGpsLocation}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#3B82F6]/40 bg-[#3B82F6]/10 px-2.5 py-1 text-[11px] font-medium text-[#3B82F6] hover:bg-[#3B82F6]/20 transition-colors"
+                >
+                  <LocateFixed className="h-3 w-3" />
+                  <span>{gpsStatus === "detecting" ? "Aniqlanmoqda..." : "Avto-GPS"}</span>
+                </button>
+                <span className="font-mono text-xs text-[#3B82F6]">
+                  {coords.lat.toFixed(4)}°N, {coords.lng.toFixed(4)}°E
+                </span>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
