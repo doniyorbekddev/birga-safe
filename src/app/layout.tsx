@@ -4,6 +4,7 @@ import "./globals.css";
 import { IncidentProvider } from "@/context/IncidentContext";
 import { AuthProvider } from "@/context/AuthContext";
 import { Navbar } from "@/components/Navbar";
+import { PageTransition } from "@/components/PageTransition";
 
 export const metadata: Metadata = {
   title: "Birga Safe — AI Situatsion Markaz | Toshkent",
@@ -18,12 +19,26 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="uz" className="dark">
-      <body className="min-h-screen bg-[#0B0F19] text-gray-100 font-sans antialiased selection:bg-[#3B82F6]/30 selection:text-white">
+      <body className="relative min-h-screen bg-[#0B0F19] text-gray-100 font-sans antialiased selection:bg-[#3B82F6]/30 selection:text-white">
+        {/* Subtle Animated Command-Center Ambient Glow */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 -z-10 overflow-hidden print:hidden"
+        >
+          <div className="animate-ambient-float absolute -top-40 -left-32 h-[420px] w-[420px] rounded-full bg-[#3B82F6]/10 blur-[120px]" />
+          <div
+            className="animate-ambient-float absolute top-1/3 -right-36 h-[380px] w-[380px] rounded-full bg-[#10B981]/8 blur-[120px]"
+            style={{ animationDelay: "-5s" }}
+          />
+        </div>
+
         <AuthProvider>
           <IncidentProvider>
             <div className="flex min-h-screen flex-col">
               <Navbar />
-              <main className="flex-1">{children}</main>
+              <main className="flex-1">
+                <PageTransition>{children}</PageTransition>
+              </main>
             </div>
           </IncidentProvider>
         </AuthProvider>

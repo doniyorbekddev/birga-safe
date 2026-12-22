@@ -84,13 +84,13 @@ export function Navbar() {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs sm:text-sm font-medium transition-all ${
+                className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs sm:text-sm font-medium transition-all duration-200 active:scale-95 ${
                   isActive
-                    ? "bg-[#3B82F6]/15 text-[#3B82F6] border border-[#3B82F6]/40 shadow-sm shadow-[#3B82F6]/10"
-                    : "text-gray-400 hover:bg-[#111827] hover:text-gray-100 border border-transparent"
+                    ? "bg-[#3B82F6]/15 text-[#3B82F6] border border-[#3B82F6]/40 shadow-sm shadow-[#3B82F6]/15"
+                    : "text-gray-400 hover:bg-[#111827] hover:text-gray-100 border border-transparent hover:border-[#1F2937]"
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" />
+                <Icon className="h-4 w-4 shrink-0 transition-transform duration-200 group-hover:scale-110" />
                 <span className="hidden md:inline">{item.label}</span>
                 <span className="md:hidden">{item.shortLabel}</span>
               </Link>

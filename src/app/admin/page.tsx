@@ -279,7 +279,7 @@ export default function AdminDashboardPage() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={handlePrintReport}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#3B82F6] px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-[#3B82F6]/20 hover:bg-[#2563EB] transition-colors"
+            className="btn-sheen inline-flex items-center justify-center gap-2 rounded-xl bg-[#3B82F6] px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-[#3B82F6]/20 hover:bg-[#2563EB]"
           >
             <FileDown className="h-4 w-4" />
             <span>PDF-hisobot yuklash</span>
@@ -320,7 +320,7 @@ export default function AdminDashboardPage() {
             {predictiveAlerts.map((alert) => (
               <div
                 key={alert.district}
-                className="relative overflow-hidden rounded-2xl border border-[#EF4444]/45 bg-gradient-to-br from-[#EF4444]/15 via-[#111827] to-[#111827] p-4 shadow-lg shadow-[#EF4444]/5"
+                className="cmd-card animate-fade-up animate-alert-glow relative overflow-hidden rounded-2xl border border-[#EF4444]/45 bg-gradient-to-br from-[#EF4444]/15 via-[#111827] to-[#111827] p-4"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2">

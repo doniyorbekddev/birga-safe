@@ -332,7 +332,7 @@ export default function ReportPage() {
 
       {/* Success Banner */}
       {submittedId && (
-        <div className="rounded-2xl border border-[#10B981]/40 bg-[#10B981]/10 p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="animate-slide-up-pop rounded-2xl border border-[#10B981]/40 bg-[#10B981]/10 p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="flex items-start gap-3">
             <CheckCircle2 className="h-6 w-6 text-[#10B981] shrink-0 mt-0.5" />
             <div>
@@ -534,7 +534,7 @@ export default function ReportPage() {
             <button
               onClick={handleAnalyze}
               disabled={isAnalyzing}
-              className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#3B82F6] px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-[#3B82F6]/25 hover:bg-[#2563EB] disabled:opacity-60 disabled:cursor-not-allowed transition-all"
+              className="btn-sheen w-full flex items-center justify-center gap-2 rounded-xl bg-[#3B82F6] px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-[#3B82F6]/25 hover:bg-[#2563EB] disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {isAnalyzing ? (
                 <>
@@ -599,7 +599,7 @@ export default function ReportPage() {
             )}
 
             {analysis && !isAnalyzing && (
-              <div className="space-y-4">
+              <div className="animate-fade-up space-y-4">
                 {showJson ? (
                   <pre className="overflow-x-auto rounded-xl border border-[#1F2937] bg-[#0B0F19] p-4 font-mono text-xs text-[#10B981]">
                     {JSON.stringify(
@@ -719,7 +719,7 @@ export default function ReportPage() {
                 {!submittedId && (
                   <button
                     onClick={handleConfirmAndPublish}
-                    className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#10B981] px-5 py-3 text-sm font-bold text-[#0B0F19] shadow-lg shadow-[#10B981]/20 hover:bg-[#059669] hover:text-white transition-all"
+                    className="btn-sheen w-full flex items-center justify-center gap-2 rounded-xl bg-[#10B981] px-5 py-3 text-sm font-bold text-[#0B0F19] shadow-lg shadow-[#10B981]/20 hover:bg-[#059669] hover:text-white"
                   >
                     <CheckCircle2 className="h-4 w-4" />
                     <span>Tasdiqlash va xaritaga joylash</span>

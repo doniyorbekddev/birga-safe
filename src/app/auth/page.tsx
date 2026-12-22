@@ -128,7 +128,7 @@ export default function AuthPage() {
         )}
 
         {/* Main Card */}
-        <div className="rounded-2xl border border-[#1F2937] bg-[#111827] p-6 shadow-2xl space-y-5">
+        <div className="animate-fade-up rounded-2xl border border-[#1F2937] bg-[#111827] p-6 shadow-2xl space-y-5">
           {/* Tabs */}
           <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#1F2937] bg-[#0B0F19] p-1">
             <button
@@ -184,7 +184,7 @@ export default function AuthPage() {
           ) : (
             <form
               onSubmit={handleGoogleConfirm}
-              className="rounded-xl border border-[#10B981]/40 bg-[#0B0F19] p-4 space-y-3"
+              className="animate-slide-up-pop rounded-xl border border-[#10B981]/40 bg-[#0B0F19] p-4 space-y-3"
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-xs font-semibold text-white">
@@ -301,7 +301,7 @@ export default function AuthPage() {
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#3B82F6] py-2.5 text-sm font-semibold text-white shadow-lg shadow-[#3B82F6]/20 hover:bg-[#2563EB] disabled:opacity-60 transition-all"
+              className="btn-sheen w-full flex items-center justify-center gap-2 rounded-xl bg-[#3B82F6] py-2.5 text-sm font-semibold text-white shadow-lg shadow-[#3B82F6]/20 hover:bg-[#2563EB] disabled:opacity-60"
             >
               {mode === "signup" ? (
                 <>

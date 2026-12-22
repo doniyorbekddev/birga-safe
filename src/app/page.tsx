@@ -102,7 +102,7 @@ export default function HomePage() {
         </div>
         <Link
           href="/report"
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#3B82F6] px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-[#3B82F6]/25 hover:bg-[#2563EB] transition-colors"
+          className="btn-sheen inline-flex items-center justify-center gap-2 rounded-xl bg-[#3B82F6] px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-[#3B82F6]/25 hover:bg-[#2563EB]"
         >
           <PlusCircle className="h-4 w-4" />
           <span>3 soniyali AI-xabar yuborish</span>
@@ -111,7 +111,7 @@ export default function HomePage() {
 
       {/* 4 KPI Cards */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-        <div className="rounded-xl border border-[#1F2937] bg-[#111827] p-4 shadow-sm">
+        <div className="cmd-card animate-fade-up stagger-1 rounded-xl border border-[#1F2937] bg-[#111827] p-4 shadow-sm">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-gray-400">
               Jami signallar
@@ -128,7 +128,7 @@ export default function HomePage() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-[#EF4444]/30 bg-[#111827] p-4 shadow-sm">
+        <div className="cmd-card animate-fade-up stagger-2 rounded-xl border border-[#EF4444]/30 bg-[#111827] p-4 shadow-sm">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-gray-400">
               Yuqori xavf zonalari (80+)
@@ -145,7 +145,7 @@ export default function HomePage() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-[#1F2937] bg-[#111827] p-4 shadow-sm">
+        <div className="cmd-card animate-fade-up stagger-3 rounded-xl border border-[#1F2937] bg-[#111827] p-4 shadow-sm">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-gray-400">
               Jarayonda
@@ -162,7 +162,7 @@ export default function HomePage() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-[#1F2937] bg-[#111827] p-4 shadow-sm">
+        <div className="cmd-card animate-fade-up stagger-4 rounded-xl border border-[#1F2937] bg-[#111827] p-4 shadow-sm">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-gray-400">
               Hal qilinganlar
@@ -244,7 +244,10 @@ export default function HomePage() {
 
           {/* Selected Incident Floating Card on Desktop/Mobile */}
           {currentSelected && (
-            <div className="absolute bottom-3 left-3 right-3 sm:left-auto sm:right-3 sm:w-[390px] z-[500] rounded-2xl border border-[#1F2937] bg-[#111827]/95 p-4 shadow-2xl backdrop-blur-xl">
+            <div
+              key={currentSelected.id}
+              className="animate-slide-up-pop absolute bottom-3 left-3 right-3 sm:left-auto sm:right-3 sm:w-[390px] z-[500] rounded-2xl border border-[#1F2937] bg-[#111827]/95 p-4 shadow-2xl backdrop-blur-xl"
+            >
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span
@@ -345,7 +348,7 @@ export default function HomePage() {
                 <button
                   key={inc.id}
                   onClick={() => setSelectedIncident(inc)}
-                  className={`w-full text-left px-4 py-3 transition-colors hover:bg-[#1F2937]/40 ${
+                  className={`group w-full text-left px-4 py-3 transition-all duration-200 hover:bg-[#1F2937]/45 hover:pl-5 ${
                     isSelected ? "bg-[#3B82F6]/10 border-l-2 border-l-[#3B82F6]" : ""
                   }`}
                 >
