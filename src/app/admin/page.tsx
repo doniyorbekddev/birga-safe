@@ -66,6 +66,7 @@ export default function AdminDashboardPage() {
 
   useEffect(() => {
     setSubscribers(getSavedGmailSubscribers());
+    setPrintTimestamp(formatReportDate(new Date()));
   }, []);
 
   const handleAddSubscriber = () => {
@@ -760,9 +761,7 @@ export default function AdminDashboardPage() {
           </div>
           <div className="text-right text-xs text-gray-700 shrink-0">
             <div className="font-semibold">Sana va vaqt:</div>
-            <div className="font-mono">
-              {printTimestamp || formatReportDate(new Date())}
-            </div>
+            <div className="font-mono">{printTimestamp}</div>
           </div>
         </header>
 

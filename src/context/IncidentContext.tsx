@@ -4,6 +4,7 @@ import React, {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
   useCallback,
 } from "react";
@@ -147,10 +148,15 @@ const IncidentContext = createContext<IncidentContextValue | undefined>(
 
 export function IncidentProvider({ children }: { children: React.ReactNode }) {
   const [incidents, setIncidents] = useState<Incident[]>(INITIAL_INCIDENTS);
+  const incidentsRef = useRef<Incident[]>(INITIAL_INCIDENTS);
   const [isLoaded, setIsLoaded] = useState(false);
   const [realtimeMode, setRealtimeMode] = useState<"supabase" | "local">(
     "local"
   );
+
+  useEffect(() => {
+    incidentsRef.current = incidents;
+  }, [incidents]);
 
   useEffect(() => {
     let isMounted = true;
@@ -181,9 +187,14 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
 
         if (isMounted) {
           if (data && data.length > 0) {
-            setIncidents(
-              (data as SupabaseIncidentRow[]).map(mapRowToIncident)
+            const remoteIncidents = (data as SupabaseIncidentRow[]).map(
+              mapRowToIncident
             );
+            const remoteIds = new Set(remoteIncidents.map((item) => item.id));
+            const remainingDemo = INITIAL_INCIDENTS.filter(
+              (item) => !remoteIds.has(item.id)
+            );
+            setIncidents([...remoteIncidents, ...remainingDemo]);
           } else {
             // If Supabase table is empty, show initial demo incidents
             setIncidents(INITIAL_INCIDENTS);
@@ -319,6 +330,10 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
   const updateIncidentStatus = useCallback(
     (id: string, status: IncidentStatus) => {
       const normalized = normalizeStatus(status);
+      const existing = incidentsRef.current.find((item) => item.id === id);
+      const updatedIncident = existing
+        ? { ...existing, status: normalized }
+        : undefined;
 
       // Optimistic UI update
       setIncidents((prev) =>
@@ -328,18 +343,23 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
       );
 
       if (supabase) {
-        supabase
-          .from("incidents")
-          .update({ status: normalized })
-          .eq("id", id)
-          .then(({ error }) => {
-            if (error) {
-              console.warn(
-                "Supabase status update failed, kept in localStorage fallback:",
-                error.message
-              );
-            }
-          });
+        const query = updatedIncident
+          ? supabase
+              .from("incidents")
+              .upsert(mapIncidentToRow(updatedIncident), { onConflict: "id" })
+          : supabase
+              .from("incidents")
+              .update({ status: normalized })
+              .eq("id", id);
+
+        query.then(({ error }) => {
+          if (error) {
+            console.warn(
+              "Supabase status sync failed, kept in localStorage fallback:",
+              error.message
+            );
+          }
+        });
       }
     },
     []
