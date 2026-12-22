@@ -43,6 +43,8 @@ export interface AIAnalysisResult {
   tegishli_organ: ResponsibleAgency;
   qisqa_tavsif: string;
   source?: "gemini" | "fallback";
+  model?: string;
+  warning?: string;
 }
 
 export interface DistrictInfo {

@@ -46,6 +46,52 @@ function inferCategoryFromType(muammoTuri: string): IncidentCategory {
   return "Yo'l xavfsizligi";
 }
 
+function compressImageFile(
+  file: File,
+  maxWidth = 1024,
+  quality = 0.75
+): Promise<{ dataUrl: string; mimeType: string }> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Rasmni o'qib bo'lmadi."));
+    reader.onload = () => {
+      const originalDataUrl = reader.result;
+      if (typeof originalDataUrl !== "string") {
+        reject(new Error("Noto'g'ri rasm formati."));
+        return;
+      }
+
+      const img = new Image();
+      img.onerror = () => reject(new Error("Rasmni qayta ishlab bo'lmadi."));
+      img.onload = () => {
+        let targetWidth = img.width;
+        let targetHeight = img.height;
+
+        if (targetWidth > maxWidth) {
+          targetHeight = Math.round((targetHeight * maxWidth) / targetWidth);
+          targetWidth = maxWidth;
+        }
+
+        const canvas = document.createElement("canvas");
+        canvas.width = targetWidth;
+        canvas.height = targetHeight;
+
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve({ dataUrl: originalDataUrl, mimeType: file.type || "image/jpeg" });
+          return;
+        }
+
+        ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
+        const compressedDataUrl = canvas.toDataURL("image/jpeg", quality);
+        resolve({ dataUrl: compressedDataUrl, mimeType: "image/jpeg" });
+      };
+      img.src = originalDataUrl;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export default function ReportPage() {
   const { addIncident } = useIncidents();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -70,24 +116,28 @@ export default function ReportPage() {
   const [submittedId, setSubmittedId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const handleFile = (file: File) => {
+  const handleFile = async (file: File) => {
     if (!file.type.startsWith("image/")) {
       setErrorMsg("Iltimos, faqat rasm faylini (JPG, PNG, WEBP) yuklang.");
       return;
     }
     setErrorMsg(null);
     setFileName(file.name);
-    setImageMime(file.type);
     setAnalysis(null);
     setSubmittedId(null);
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setImagePreview(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      const { dataUrl, mimeType } = await compressImageFile(file, 1024, 0.75);
+      setImagePreview(dataUrl);
+      setImageMime(mimeType);
+    } catch (err) {
+      console.error("Image compression error:", err);
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : "Rasmni siqishda xatolik yuz berdi."
+      );
+    }
   };
 
   const onDrop = (e: DragEvent<HTMLDivElement>) => {
@@ -139,7 +189,18 @@ export default function ReportPage() {
       });
 
       if (!res.ok) {
-        throw new Error("Tahlil serverida xatolik yuz berdi.");
+        let serverDetail = `HTTP ${res.status}`;
+        try {
+          const errJson = (await res.json()) as {
+            error?: string;
+            details?: string;
+          };
+          serverDetail = errJson.error || errJson.details || serverDetail;
+        } catch {
+          const errText = await res.text().catch(() => "");
+          if (errText) serverDetail = `${serverDetail}: ${errText.slice(0, 140)}`;
+        }
+        throw new Error(`Tahlil serverida xatolik (${serverDetail})`);
       }
 
       const data = (await res.json()) as AIAnalysisResult;
@@ -570,10 +631,15 @@ export default function ReportPage() {
                       <span className="font-mono">
                         Rejim:{" "}
                         {analysis.source === "gemini"
-                          ? "Gemini Vision API"
+                          ? `Gemini Vision (${analysis.model || "flash"})`
                           : "Demo AI Fallback"}
                       </span>
                     </div>
+                    {analysis.warning && (
+                      <div className="rounded-lg border border-[#F59E0B]/30 bg-[#F59E0B]/10 px-3 py-2 text-[11px] text-[#F59E0B]">
+                        {analysis.warning}
+                      </div>
+                    )}
                   </>
                 )}
 
