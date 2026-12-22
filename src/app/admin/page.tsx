@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertOctagon,
   TrendingUp,
@@ -12,6 +12,10 @@ import {
   Clock,
   Flame,
   FileDown,
+  Mail,
+  Plus,
+  Send,
+  X,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -27,6 +31,10 @@ import {
 } from "recharts";
 import { useIncidents } from "@/context/IncidentContext";
 import { IncidentStatus, ResponsibleAgency } from "@/types/incident";
+import {
+  getSavedGmailSubscribers,
+  saveGmailSubscribers,
+} from "@/lib/emailSubscribers";
 
 const STATUS_OPTIONS: IncidentStatus[] = ["Yangi", "Jarayonda", "Hal qilingan"];
 const AGENCIES: Array<"Barchasi" | ResponsibleAgency> = [
@@ -51,6 +59,73 @@ export default function AdminDashboardPage() {
     "Barchasi" | ResponsibleAgency
   >("Barchasi");
   const [printTimestamp, setPrintTimestamp] = useState<string>("");
+  const [subscribers, setSubscribers] = useState<string[]>([]);
+  const [newEmail, setNewEmail] = useState("");
+  const [emailFeedback, setEmailFeedback] = useState<string | null>(null);
+  const [isSendingTest, setIsSendingTest] = useState(false);
+
+  useEffect(() => {
+    setSubscribers(getSavedGmailSubscribers());
+  }, []);
+
+  const handleAddSubscriber = () => {
+    const cleaned = newEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
+      setEmailFeedback("Iltimos, to'g'ri Gmail manzilini kiriting.");
+      return;
+    }
+    if (subscribers.includes(cleaned)) {
+      setEmailFeedback("Bu Gmail manzili ro'yxatda mavjud.");
+      return;
+    }
+    const updated = [...subscribers, cleaned];
+    setSubscribers(updated);
+    saveGmailSubscribers(updated);
+    setNewEmail("");
+    setEmailFeedback(`${cleaned} avtomatik xabarnoma ro'yxatiga qo'shildi.`);
+  };
+
+  const handleRemoveSubscriber = (email: string) => {
+    const updated = subscribers.filter((e) => e !== email);
+    setSubscribers(updated);
+    saveGmailSubscribers(updated);
+  };
+
+  const handleSendTestEmail = async () => {
+    setIsSendingTest(true);
+    setEmailFeedback(null);
+    try {
+      const res = await fetch("/api/notify-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          isTest: true,
+          id: "BS-TEST-001",
+          title: "Test xabarnoma — Birga Safe AI Markaz",
+          riskScore: 88,
+          riskLevel: "Yuqori",
+          agency: "YHXB",
+          district: "Chilonzor",
+          mahalla: "Novza",
+          description:
+            "Ushbu xabar Birga Safe avtomatik Gmail ogohlantirish tizimi to'g'ri ishlayotganini tasdiqlash uchun yuborildi.",
+          lat: 41.2915,
+          lng: 69.2212,
+          status: "Yangi",
+          recipients: subscribers,
+        }),
+      });
+      const data = (await res.json()) as { sent?: boolean; message?: string };
+      setEmailFeedback(
+        data.message ||
+          (data.sent ? "Test xabar yuborildi!" : "Xabar yuborilmadi.")
+      );
+    } catch {
+      setEmailFeedback("Test xabar yuborishda tarmoq xatosi yuz berdi.");
+    } finally {
+      setIsSendingTest(false);
+    }
+  };
 
   const formatReportDate = (date: Date) => {
     const pad = (n: number) => String(n).padStart(2, "0");
@@ -289,6 +364,80 @@ export default function AdminDashboardPage() {
                 </div>
               </div>
             ))}
+          </div>
+        )}
+      </section>
+
+      {/* Block 1.5: Avtomatik Gmail xabarnomalar */}
+      <section className="rounded-2xl border border-[#1F2937] bg-[#111827] p-4 sm:p-5 space-y-3">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#3B82F6]/15 text-[#3B82F6]">
+              <Mail className="h-4 w-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-semibold text-white">
+                Avtomatik Gmail xabarnomalar
+              </h2>
+              <p className="text-[11px] text-gray-400">
+                Yangi signal yuborilganda quyidagi Gmail manzillariga avtomatik xabar jo&apos;natiladi
+              </p>
+            </div>
+          </div>
+
+          <button
+            onClick={handleSendTestEmail}
+            disabled={isSendingTest}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#3B82F6]/40 bg-[#3B82F6]/15 px-3 py-1.5 text-xs font-semibold text-[#3B82F6] hover:bg-[#3B82F6]/25 disabled:opacity-50 transition-colors"
+          >
+            <Send className="h-3.5 w-3.5" />
+            <span>{isSendingTest ? "Yuborilmoqda..." : "Test Gmail yuborish"}</span>
+          </button>
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input
+            type="email"
+            value={newEmail}
+            onChange={(e) => setNewEmail(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") handleAddSubscriber();
+            }}
+            placeholder="Yangi Gmail manzilini kiriting (masalan: inspektor@gmail.com)"
+            className="flex-1 rounded-xl border border-[#1F2937] bg-[#0B0F19] px-3 py-2 text-xs text-white placeholder:text-gray-600 focus:border-[#3B82F6] focus:outline-none"
+          />
+          <button
+            onClick={handleAddSubscriber}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#3B82F6] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2563EB] transition-colors"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>Qo&apos;shish</span>
+          </button>
+        </div>
+
+        {subscribers.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {subscribers.map((email) => (
+              <span
+                key={email}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#1F2937] bg-[#0B0F19] px-2.5 py-1 text-xs text-gray-200"
+              >
+                <span>{email}</span>
+                <button
+                  onClick={() => handleRemoveSubscriber(email)}
+                  className="text-gray-500 hover:text-[#EF4444]"
+                  aria-label="O'chirish"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+
+        {emailFeedback && (
+          <div className="rounded-lg border border-[#3B82F6]/30 bg-[#3B82F6]/10 px-3 py-2 text-xs text-[#93C5FD]">
+            {emailFeedback}
           </div>
         )}
       </section>

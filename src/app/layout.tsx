@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "leaflet/dist/leaflet.css";
 import "./globals.css";
 import { IncidentProvider } from "@/context/IncidentContext";
+import { AuthProvider } from "@/context/AuthContext";
 import { Navbar } from "@/components/Navbar";
 
 export const metadata: Metadata = {
@@ -18,12 +19,14 @@ export default function RootLayout({
   return (
     <html lang="uz" className="dark">
       <body className="min-h-screen bg-[#0B0F19] text-gray-100 font-sans antialiased selection:bg-[#3B82F6]/30 selection:text-white">
-        <IncidentProvider>
-          <div className="flex min-h-screen flex-col">
-            <Navbar />
-            <main className="flex-1">{children}</main>
-          </div>
-        </IncidentProvider>
+        <AuthProvider>
+          <IncidentProvider>
+            <div className="flex min-h-screen flex-col">
+              <Navbar />
+              <main className="flex-1">{children}</main>
+            </div>
+          </IncidentProvider>
+        </AuthProvider>
       </body>
     </html>
   );

@@ -15,8 +15,11 @@ import {
   Cpu,
   ShieldCheck,
   Code2,
+  Mail,
 } from "lucide-react";
 import { useIncidents } from "@/context/IncidentContext";
+import { useAuth } from "@/context/AuthContext";
+import { getSavedGmailSubscribers } from "@/lib/emailSubscribers";
 import {
   TASHKENT_DISTRICTS,
   findNearestDistrict,
@@ -94,6 +97,7 @@ function compressImageFile(
 
 export default function ReportPage() {
   const { addIncident } = useIncidents();
+  const { user } = useAuth();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [imagePreview, setImagePreview] = useState<string | null>(null);
@@ -109,11 +113,13 @@ export default function ReportPage() {
     lng: TASHKENT_DISTRICTS[0].lng,
   });
   const [comment, setComment] = useState("");
+  const [notifyEmail, setNotifyEmail] = useState("");
 
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysis, setAnalysis] = useState<AIAnalysisResult | null>(null);
   const [showJson, setShowJson] = useState(false);
   const [submittedId, setSubmittedId] = useState<string | null>(null);
+  const [emailStatus, setEmailStatus] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const handleFile = async (file: File) => {
@@ -244,18 +250,65 @@ export default function ReportPage() {
       description: analysis.qisqa_tavsif,
       imageUrl: imagePreview,
       aiConfidence: analysis.source === "gemini" ? 96 : 94,
-      reporter: "Fuqaro (3 soniyali AI-xabar)",
+      reporter: user
+        ? `${user.name} (${user.role})`
+        : "Fuqaro (3 soniyali AI-xabar)",
     });
 
     setSubmittedId(created.id);
+    setEmailStatus("Gmail xabarnoma yuborilmoqda...");
+
+    const recipients = [
+      ...getSavedGmailSubscribers(),
+      ...(notifyEmail.trim()
+        ? [notifyEmail.trim()]
+        : user?.email
+        ? [user.email]
+        : []),
+    ];
+
+    fetch("/api/notify-email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: created.id,
+        title: created.title,
+        category: created.category,
+        riskScore: created.riskScore,
+        riskLevel: created.riskLevel,
+        agency: created.agency,
+        district: created.district,
+        mahalla: created.mahalla,
+        address: created.address,
+        description: created.description,
+        lat: created.lat,
+        lng: created.lng,
+        status: created.status,
+        recipients,
+      }),
+    })
+      .then((r) => r.json())
+      .then((data: { sent?: boolean; message?: string }) => {
+        setEmailStatus(
+          data.message ||
+            (data.sent
+              ? "Gmail orqali xabarnoma yuborildi."
+              : "Gmail xabarnoma yuborilmadi.")
+        );
+      })
+      .catch(() => {
+        setEmailStatus("Gmail xabarnoma yuborishda tarmoq xatosi.");
+      });
   };
 
   const handleReset = () => {
     setImagePreview(null);
     setFileName("");
     setComment("");
+    setNotifyEmail("");
     setAnalysis(null);
     setSubmittedId(null);
+    setEmailStatus(null);
     setErrorMsg(null);
   };
 
@@ -289,6 +342,12 @@ export default function ReportPage() {
               <p className="text-sm text-gray-300 mt-0.5">
                 Yangi insident Jonli Xavfsizlik Xaritasiga va Inspektor Dashboardga real vaqtda qo&apos;shildi.
               </p>
+              {emailStatus && (
+                <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg border border-[#3B82F6]/30 bg-[#3B82F6]/10 px-2.5 py-1 text-xs text-[#93C5FD]">
+                  <Mail className="h-3.5 w-3.5 shrink-0" />
+                  <span>{emailStatus}</span>
+                </div>
+              )}
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -436,6 +495,20 @@ export default function ReportPage() {
                   className="w-full rounded-xl border border-[#1F2937] bg-[#0B0F19] px-3 py-2.5 text-sm text-white placeholder:text-gray-600 focus:border-[#3B82F6] focus:outline-none"
                 />
               </div>
+            </div>
+
+            <div>
+              <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-gray-400">
+                <Mail className="h-3.5 w-3.5 text-[#3B82F6]" />
+                <span>Gmail xabarnoma manzili (ixtiyoriy — avtomatik yuboriladi)</span>
+              </label>
+              <input
+                type="email"
+                value={notifyEmail}
+                onChange={(e) => setNotifyEmail(e.target.value)}
+                placeholder="Masalan: fuqaro@gmail.com (bo'sh qolsa faqat obunachilarga yuboriladi)"
+                className="w-full rounded-xl border border-[#1F2937] bg-[#0B0F19] px-3 py-2.5 text-sm text-white placeholder:text-gray-600 focus:border-[#3B82F6] focus:outline-none"
+              />
             </div>
 
             <div>

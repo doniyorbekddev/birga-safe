@@ -8,8 +8,11 @@ import {
   Camera,
   LayoutDashboard,
   Radio,
+  LogIn,
+  LogOut,
 } from "lucide-react";
 import { useIncidents } from "@/context/IncidentContext";
+import { useAuth } from "@/context/AuthContext";
 
 const NAV_ITEMS = [
   {
@@ -35,6 +38,7 @@ const NAV_ITEMS = [
 export function Navbar() {
   const pathname = usePathname();
   const { incidents } = useIncidents();
+  const { user, signOut } = useAuth();
 
   const criticalCount = incidents.filter(
     (i) => i.status !== "Hal qilingan" && i.riskScore >= 80
@@ -94,9 +98,9 @@ export function Navbar() {
           })}
         </nav>
 
-        {/* Live Telemetry Pill */}
-        <div className="hidden lg:flex items-center gap-3">
-          <div className="flex items-center gap-2 rounded-lg border border-[#1F2937] bg-[#111827] px-3 py-1.5 text-xs">
+        {/* Live Telemetry & Auth Controls */}
+        <div className="flex items-center gap-2 sm:gap-3">
+          <div className="hidden xl:flex items-center gap-2 rounded-lg border border-[#1F2937] bg-[#111827] px-3 py-1.5 text-xs">
             <Radio className="h-3.5 w-3.5 text-[#10B981] animate-pulse" />
             <span className="text-gray-400">Jonli oqim:</span>
             <span className="font-mono font-semibold text-[#10B981]">FAOL</span>
@@ -104,10 +108,58 @@ export function Navbar() {
           {criticalCount > 0 && (
             <Link
               href="/admin"
-              className="flex items-center gap-1.5 rounded-lg border border-[#EF4444]/40 bg-[#EF4444]/10 px-3 py-1.5 text-xs font-medium text-[#EF4444] hover:bg-[#EF4444]/20 transition-colors"
+              className="hidden lg:flex items-center gap-1.5 rounded-lg border border-[#EF4444]/40 bg-[#EF4444]/10 px-3 py-1.5 text-xs font-medium text-[#EF4444] hover:bg-[#EF4444]/20 transition-colors"
             >
               <span className="h-2 w-2 rounded-full bg-[#EF4444] animate-pulse" />
               <span>{criticalCount} ta yuqori xavf</span>
+            </Link>
+          )}
+
+          {user ? (
+            <div className="flex items-center gap-2 rounded-xl border border-[#1F2937] bg-[#111827] pl-2 pr-1.5 py-1">
+              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#3B82F6]/20 text-xs font-bold text-[#3B82F6]">
+                {user.avatarLetter}
+              </div>
+              <div className="hidden sm:flex flex-col leading-tight">
+                <span className="text-xs font-semibold text-white max-w-[110px] truncate">
+                  {user.name}
+                </span>
+                <span
+                  className={`text-[10px] font-bold ${
+                    user.role === "Halq" ? "text-[#10B981]" : "text-[#F59E0B]"
+                  }`}
+                >
+                  Rol: {user.role}
+                </span>
+              </div>
+              <span
+                className={`sm:hidden rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                  user.role === "Halq"
+                    ? "bg-[#10B981]/15 text-[#10B981]"
+                    : "bg-[#F59E0B]/15 text-[#F59E0B]"
+                }`}
+              >
+                {user.role}
+              </span>
+              <button
+                onClick={signOut}
+                title="Chiqish"
+                className="rounded-lg p-1.5 text-gray-400 hover:bg-[#1F2937] hover:text-[#EF4444] transition-colors"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ) : (
+            <Link
+              href="/auth"
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
+                pathname === "/auth"
+                  ? "bg-[#3B82F6] text-white"
+                  : "border border-[#3B82F6]/40 bg-[#3B82F6]/15 text-[#3B82F6] hover:bg-[#3B82F6] hover:text-white"
+              }`}
+            >
+              <LogIn className="h-3.5 w-3.5" />
+              <span>Kirish</span>
             </Link>
           )}
         </div>
