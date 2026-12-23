@@ -15,20 +15,24 @@ import {
   X,
   ClipboardList,
   HardDrive,
-  Globe,
+  Bot,
 } from "lucide-react";
 import { useIncidents } from "@/context/IncidentContext";
 import { useAuth } from "@/context/AuthContext";
-import { useLanguage } from "@/context/LanguageContext";
 
 export function Navbar() {
   const pathname = usePathname();
-  const { incidents, realtimeStatus, mySubmittedIds } = useIncidents();
+  const {
+    incidents,
+    realtimeStatus,
+    mySubmittedIds,
+    autopilotEnabled,
+    nextRunInSec,
+    isGeneratingRisk,
+  } = useIncidents();
   const { user, signOut } = useAuth();
-  const { lang, setLang, t } = useLanguage();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Close mobile drawer on route change
   useEffect(() => {
     setMobileMenuOpen(false);
   }, [pathname]);
@@ -40,23 +44,23 @@ export function Navbar() {
   const navItems = [
     {
       href: "/",
-      label: t("Jonli Xarita", "Живая карта"),
+      label: "Jonli Xarita",
       icon: Map,
     },
     {
       href: "/report",
-      label: t("3s AI-xabar", "3с AI-сигнал"),
+      label: "3s AI-xabar",
       icon: Camera,
     },
     {
       href: "/my-reports",
-      label: t("Mening xabarlarim", "Мои обращения"),
+      label: "Mening xabarlarim",
       icon: ClipboardList,
       badge: mySubmittedIds.length > 0 ? mySubmittedIds.length : undefined,
     },
     {
       href: "/admin",
-      label: t("Inspektor", "Инспектор"),
+      label: "Inspektor",
       icon: LayoutDashboard,
     },
   ];
@@ -73,7 +77,7 @@ export function Navbar() {
   return (
     <header className="sticky top-0 z-[1000] border-b border-[#1F2937] bg-[#0B0F19]/92 backdrop-blur-md print:hidden">
       <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between gap-2 px-3 sm:px-6">
-        {/* Brand (compact & overflow-safe on 390px) */}
+        {/* Brand */}
         <Link
           href="/"
           className="flex min-w-0 shrink items-center gap-2.5 group"
@@ -81,12 +85,12 @@ export function Navbar() {
           <div className="relative flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#3B82F6]/25 to-[#3B82F6]/5 border border-[#3B82F6]/40 shadow-lg shadow-[#3B82F6]/10 group-hover:border-[#3B82F6] transition-colors">
             <ShieldAlert className="h-5 w-5 text-[#3B82F6]" />
             <span className="absolute -right-0.5 -top-0.5 flex h-2.5 w-2.5">
-              {isLive && (
+              {autopilotEnabled && (
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#10B981] opacity-75" />
               )}
               <span
                 className={`relative inline-flex h-2.5 w-2.5 rounded-full ${
-                  isLive ? "bg-[#10B981]" : "bg-[#3B82F6]"
+                  autopilotEnabled ? "bg-[#10B981]" : "bg-gray-500"
                 }`}
               />
             </span>
@@ -97,21 +101,18 @@ export function Navbar() {
                 Birga Safe
               </span>
               <span className="hidden xl:inline-flex shrink-0 items-center rounded-md bg-[#3B82F6]/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#3B82F6] border border-[#3B82F6]/30">
-                {t("AI Situatsion Markaz", "AI Ситуационный центр")}
+                AI Situatsion Markaz
               </span>
             </div>
             <span className="hidden sm:block truncate text-[11px] text-gray-400">
-              {t(
-                "Toshkent shahri • Prediktiv xavfsizlik",
-                "Ташкент • Предиктивная безопасность"
-              )}
+              Toshkent shahri • 24/7 Prediktiv xavfsizlik
             </span>
           </div>
         </Link>
 
         {/* Desktop Nav Links */}
         <nav
-          aria-label={t("Asosiy navigatsiya", "Основная навигация")}
+          aria-label="Asosiy navigatsiya"
           className="hidden lg:flex items-center gap-1"
         >
           {navItems.map((item) => {
@@ -145,18 +146,37 @@ export function Navbar() {
 
         {/* Right Controls */}
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          {/* Honest Telemetry Status (Desktop XL) */}
+          {/* Live AI 24/7 Autopilot Pill */}
+          <Link
+            href="/"
+            title="AI Avtopilot 24/7 avtomatik ravishda risklarni tayyorlab xaritaga joylaydi"
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-2 sm:px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
+              autopilotEnabled
+                ? "border-[#10B981]/40 bg-[#10B981]/10 text-[#10B981] hover:bg-[#10B981]/20"
+                : "border-[#1F2937] bg-[#111827] text-gray-400 hover:text-white"
+            }`}
+          >
+            <Bot
+              className={`h-3.5 w-3.5 shrink-0 ${
+                isGeneratingRisk ? "animate-spin" : ""
+              }`}
+            />
+            <span>AI 24/7</span>
+            <span className="hidden sm:inline font-mono text-[10px] opacity-90">
+              {isGeneratingRisk
+                ? "SKAN..."
+                : autopilotEnabled
+                ? `${nextRunInSec}s`
+                : "PAUZA"}
+            </span>
+          </Link>
+
+          {/* Realtime Telemetry (Desktop 2XL) */}
           <div
             title={
               isLive
-                ? t(
-                    "Supabase Realtime ulangan",
-                    "Supabase Realtime подключён"
-                  )
-                : t(
-                    "Lokal sinxronlash rejimi (brauzer ichida real vaqt)",
-                    "Локальный режим синхронизации (в реальном времени между вкладками)"
-                  )
+                ? "Supabase Realtime ulangan"
+                : "Lokal sinxronlash rejimi (brauzer ichida real vaqt)"
             }
             className="hidden 2xl:flex items-center gap-1.5 rounded-lg border border-[#1F2937] bg-[#111827] px-2.5 py-1.5 text-xs whitespace-nowrap"
           >
@@ -166,14 +186,14 @@ export function Navbar() {
               <HardDrive className="h-3.5 w-3.5 text-[#3B82F6]" />
             )}
             <span className="text-gray-400">
-              {isLive ? t("Jonli oqim:", "Поток:") : t("Rejim:", "Режим:")}
+              {isLive ? "Jonli oqim:" : "Rejim:"}
             </span>
             <span
               className={`font-mono font-semibold ${
                 isLive ? "text-[#10B981]" : "text-[#93C5FD]"
               }`}
             >
-              {isLive ? t("FAOL", "АКТИВЕН") : t("LOKAL", "ЛОКАЛ")}
+              {isLive ? "FAOL" : "LOKAL"}
             </span>
           </div>
 
@@ -184,41 +204,9 @@ export function Navbar() {
               className="hidden xl:flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#EF4444]/40 bg-[#EF4444]/10 px-2.5 py-1.5 text-xs font-medium text-[#EF4444] hover:bg-[#EF4444]/20 transition-colors"
             >
               <span className="h-2 w-2 rounded-full bg-[#EF4444] animate-pulse" />
-              <span>
-                {criticalCount} {t("yuqori xavf", "высок. риск")}
-              </span>
+              <span>{criticalCount} yuqori xavf</span>
             </Link>
           )}
-
-          {/* Language Switcher (UZ | RU) */}
-          <div
-            className="inline-flex items-center rounded-lg border border-[#1F2937] bg-[#111827] p-0.5 text-[11px] font-semibold"
-            role="group"
-            aria-label={t("Tilni tanlash", "Выбор языка")}
-          >
-            <button
-              type="button"
-              onClick={() => setLang("uz")}
-              className={`rounded-md px-2 py-1 transition-colors ${
-                lang === "uz"
-                  ? "bg-[#3B82F6] text-white"
-                  : "text-gray-400 hover:text-white"
-              }`}
-            >
-              UZ
-            </button>
-            <button
-              type="button"
-              onClick={() => setLang("ru")}
-              className={`rounded-md px-2 py-1 transition-colors ${
-                lang === "ru"
-                  ? "bg-[#3B82F6] text-white"
-                  : "text-gray-400 hover:text-white"
-              }`}
-            >
-              RU
-            </button>
-          </div>
 
           {/* Desktop Auth Control */}
           <div className="hidden sm:flex items-center">
@@ -232,14 +220,14 @@ export function Navbar() {
                     {user.name}
                   </span>
                   <span className={`text-[10px] font-bold ${roleColorClass}`}>
-                    {t("Rol:", "Роль:")} {user.role}
+                    Rol: {user.role}
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={signOut}
-                  title={t("Chiqish", "Выйти")}
-                  aria-label={t("Chiqish", "Выйти")}
+                  title="Chiqish"
+                  aria-label="Chiqish"
                   className="rounded-lg p-1.5 text-gray-400 hover:bg-[#1F2937] hover:text-[#EF4444] transition-colors"
                 >
                   <LogOut className="h-3.5 w-3.5" />
@@ -255,7 +243,7 @@ export function Navbar() {
                 }`}
               >
                 <LogIn className="h-3.5 w-3.5" />
-                <span>{t("Kirish", "Войти")}</span>
+                <span>Kirish</span>
               </Link>
             )}
           </div>
@@ -264,11 +252,7 @@ export function Navbar() {
           <button
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
-            aria-label={
-              mobileMenuOpen
-                ? t("Menyuni yopish", "Закрыть меню")
-                : t("Menyuni ochish", "Открыть меню")
-            }
+            aria-label={mobileMenuOpen ? "Menyuni yopish" : "Menyuni ochish"}
             aria-expanded={mobileMenuOpen}
             className="inline-flex lg:hidden h-9 w-9 items-center justify-center rounded-lg border border-[#1F2937] bg-[#111827] text-gray-200 hover:border-[#3B82F6]/50 hover:text-white transition-colors"
           >
@@ -319,11 +303,12 @@ export function Navbar() {
           {/* Status & Critical Info Row */}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#1F2937] bg-[#111827] px-3 py-2.5 text-xs">
             <div className="flex items-center gap-1.5">
-              <Globe className="h-3.5 w-3.5 text-[#3B82F6]" />
-              <span className="text-gray-400">
-                {isLive
-                  ? t("Jonli oqim: FAOL", "Прямой поток: АКТИВЕН")
-                  : t("Rejim: LOKAL", "Режим: ЛОКАЛЬНЫЙ")}
+              <Bot className="h-3.5 w-3.5 text-[#10B981]" />
+              <span className="text-gray-300">
+                AI Avtopilot 24/7:{" "}
+                <strong className="text-[#10B981]">
+                  {autopilotEnabled ? `FAOL (${nextRunInSec}s)` : "PAUZA"}
+                </strong>
               </span>
             </div>
             {criticalCount > 0 && (
@@ -332,9 +317,7 @@ export function Navbar() {
                 className="inline-flex items-center gap-1.5 rounded-md bg-[#EF4444]/15 px-2 py-0.5 font-semibold text-[#EF4444]"
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-[#EF4444]" />
-                <span>
-                  {criticalCount} {t("ta yuqori xavf", "высок. риск")}
-                </span>
+                <span>{criticalCount} ta yuqori xavf</span>
               </Link>
             )}
           </div>
@@ -352,7 +335,7 @@ export function Navbar() {
                       {user.name}
                     </div>
                     <div className={`text-xs font-semibold ${roleColorClass}`}>
-                      {t("Rol:", "Роль:")} {user.role}
+                      Rol: {user.role}
                     </div>
                   </div>
                 </div>
@@ -362,7 +345,7 @@ export function Navbar() {
                   className="inline-flex items-center gap-1.5 rounded-lg border border-[#EF4444]/30 bg-[#EF4444]/10 px-3 py-1.5 text-xs font-semibold text-[#EF4444]"
                 >
                   <LogOut className="h-3.5 w-3.5" />
-                  <span>{t("Chiqish", "Выйти")}</span>
+                  <span>Chiqish</span>
                 </button>
               </div>
             ) : (
@@ -371,7 +354,7 @@ export function Navbar() {
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#3B82F6] py-2.5 text-sm font-semibold text-white hover:bg-[#2563EB] transition-colors"
               >
                 <LogIn className="h-4 w-4" />
-                <span>{t("Tizimga kirish", "Войти в систему")}</span>
+                <span>Tizimga kirish</span>
               </Link>
             )}
           </div>

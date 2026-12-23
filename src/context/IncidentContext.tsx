@@ -16,12 +16,19 @@ import {
   RiskLevelText,
 } from "@/types/incident";
 import { INITIAL_INCIDENTS } from "@/data/initialIncidents";
-import { supabase, supabaseConfigIssue, SupabaseConfigIssue } from "@/lib/supabase";
+import {
+  supabase,
+  supabaseConfigIssue,
+  SupabaseConfigIssue,
+} from "@/lib/supabase";
 
 const STORAGE_KEY = "birga_safe_incidents_v1";
 const MY_REPORTS_KEY = "birga_safe_my_reports_v1";
 const UPVOTED_KEY = "birga_safe_upvoted_v1";
+const AUTOPILOT_ENABLED_KEY = "birga_safe_ai_autopilot_enabled_v1";
+const AUTOPILOT_INTERVAL_KEY = "birga_safe_ai_autopilot_interval_v1";
 const BROADCAST_CHANNEL_NAME = "birga-safe-incidents-sync";
+const MAX_STORED_INCIDENTS = 60;
 
 interface SupabaseIncidentRow {
   id: string;
@@ -41,11 +48,17 @@ interface SupabaseIncidentRow {
 }
 
 function normalizeCategory(raw: string): IncidentCategory {
-  if (raw === "Yo'l xavfsizligi" || raw === "Yoritish" || raw === "Ochiq quduq") {
+  if (
+    raw === "Yo'l xavfsizligi" ||
+    raw === "Yoritish" ||
+    raw === "Ochiq quduq"
+  ) {
     return raw;
   }
   const lower = raw.toLowerCase();
-  if (lower.includes("quduq") || lower.includes("lyuk")) return "Ochiq quduq";
+  if (lower.includes("quduq") || lower.includes("qudug") || lower.includes("lyuk")) {
+    return "Ochiq quduq";
+  }
   if (lower.includes("yorit") || lower.includes("chiroq")) return "Yoritish";
   return "Yo'l xavfsizligi";
 }
@@ -97,7 +110,9 @@ function mapRowToIncident(row: SupabaseIncidentRow): Incident {
     createdAt: row.created_at || new Date().toISOString(),
     imageUrl: row.image_url ?? null,
     aiConfidence: 95,
-    reporter: "Fuqaro (AI-xabar)",
+    reporter: row.id.startsWith("BS-AI-")
+      ? "AI Avtopilot 24/7"
+      : "Fuqaro (AI-xabar)",
     upvotes: 1,
   };
 }
@@ -141,7 +156,9 @@ function readStringArray(key: string): string[] {
     const raw = localStorage.getItem(key);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((x): x is string => typeof x === "string")
+      : [];
   } catch {
     return [];
   }
@@ -165,6 +182,19 @@ interface IncidentContextValue {
   configIssue: SupabaseConfigIssue;
   mySubmittedIds: string[];
   upvotedIds: string[];
+  // 24/7 Autonomous AI Autopilot
+  autopilotEnabled: boolean;
+  autopilotIntervalSec: number;
+  nextRunInSec: number;
+  isGeneratingRisk: boolean;
+  aiGeneratedCount: number;
+  lastAiIncident: Incident | null;
+  lastAiEngine: string | null;
+  toggleAutopilot: () => void;
+  setAutopilotInterval: (seconds: number) => void;
+  triggerAiRiskNow: () => Promise<Incident | null>;
+  dismissLastAiIncident: () => void;
+  // CRUD
   addIncident: (incident: Omit<Incident, "id" | "createdAt">) => Incident;
   updateIncidentStatus: (id: string, status: IncidentStatus) => void;
   updateStatus: (id: string, status: IncidentStatus) => void;
@@ -181,19 +211,53 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
   const [incidents, setIncidents] = useState<Incident[]>(INITIAL_INCIDENTS);
   const incidentsRef = useRef<Incident[]>(INITIAL_INCIDENTS);
   const [isLoaded, setIsLoaded] = useState(false);
-  const [realtimeMode, setRealtimeMode] = useState<"supabase" | "local">("local");
+  const [realtimeMode, setRealtimeMode] = useState<"supabase" | "local">(
+    "local"
+  );
   const [realtimeStatus, setRealtimeStatus] = useState<RealtimeStatus>("local");
   const [mySubmittedIds, setMySubmittedIds] = useState<string[]>([]);
   const [upvotedIds, setUpvotedIds] = useState<string[]>([]);
+
+  // 24/7 Autonomous AI Autopilot state
+  const [autopilotEnabled, setAutopilotEnabled] = useState<boolean>(true);
+  const [autopilotIntervalSec, setAutopilotIntervalSec] = useState<number>(45);
+  const [nextRunInSec, setNextRunInSec] = useState<number>(45);
+  const [isGeneratingRisk, setIsGeneratingRisk] = useState<boolean>(false);
+  const [lastAiIncident, setLastAiIncident] = useState<Incident | null>(null);
+  const [lastAiEngine, setLastAiEngine] = useState<string | null>(null);
+
+  const isGeneratingRef = useRef(false);
   const channelRef = useRef<BroadcastChannel | null>(null);
 
   useEffect(() => {
     incidentsRef.current = incidents;
   }, [incidents]);
 
+  const aiGeneratedCount = incidents.filter(
+    (inc) => inc.id.startsWith("BS-AI-") || inc.reporter === "AI Avtopilot 24/7"
+  ).length;
+
   const broadcastIncidents = useCallback((next: Incident[]) => {
     try {
       channelRef.current?.postMessage({ type: "sync", incidents: next });
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  // Load persisted autopilot settings
+  useEffect(() => {
+    try {
+      const savedEnabled = localStorage.getItem(AUTOPILOT_ENABLED_KEY);
+      if (savedEnabled === "false") setAutopilotEnabled(false);
+
+      const savedInterval = Number(
+        localStorage.getItem(AUTOPILOT_INTERVAL_KEY)
+      );
+      if ([30, 45, 90, 300].includes(savedInterval)) {
+        setAutopilotIntervalSec(savedInterval);
+        setNextRunInSec(savedInterval);
+      }
     } catch {
       // ignore
     }
@@ -242,7 +306,8 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
           .select(
             "id, title, category, risk_score, severity, agency, district, mahalla, description, status, lat, lng, image_url, created_at"
           )
-          .order("created_at", { ascending: false });
+          .order("created_at", { ascending: false })
+          .limit(MAX_STORED_INCIDENTS);
 
         if (error) {
           throw error;
@@ -257,7 +322,12 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
             const remainingDemo = INITIAL_INCIDENTS.filter(
               (item) => !remoteIds.has(item.id)
             );
-            setIncidents([...remoteIncidents, ...remainingDemo]);
+            setIncidents(
+              [...remoteIncidents, ...remainingDemo].slice(
+                0,
+                MAX_STORED_INCIDENTS
+              )
+            );
           } else {
             const localData = readLocalIncidents();
             setIncidents(localData || INITIAL_INCIDENTS);
@@ -308,7 +378,10 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
       return () => {
         isMounted = false;
         window.removeEventListener("storage", handleStorageSync);
-        document.removeEventListener("visibilitychange", handleVisibilityOrOnline);
+        document.removeEventListener(
+          "visibilitychange",
+          handleVisibilityOrOnline
+        );
         window.removeEventListener("online", handleVisibilityOrOnline);
         channelRef.current?.close();
         channelRef.current = null;
@@ -333,7 +406,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
                 item.id === incoming.id ? incoming : item
               );
             }
-            return [incoming, ...prev];
+            return [incoming, ...prev].slice(0, MAX_STORED_INCIDENTS);
           });
         }
       )
@@ -400,6 +473,97 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
     }
   }, [incidents, isLoaded]);
 
+  // Trigger 24/7 AI Risk Generator (/api/ai-autopilot)
+  const triggerAiRiskNow = useCallback(async (): Promise<Incident | null> => {
+    if (isGeneratingRef.current) return null;
+    isGeneratingRef.current = true;
+    setIsGeneratingRisk(true);
+
+    try {
+      const recentTitles = incidentsRef.current.slice(0, 10).map((i) => i.title);
+      const recentDistricts = incidentsRef.current
+        .slice(0, 4)
+        .map((i) => i.district);
+
+      const res = await fetch("/api/ai-autopilot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ recentTitles, recentDistricts }),
+      });
+
+      if (!res.ok) return null;
+      const data = (await res.json()) as {
+        ok?: boolean;
+        incident?: Incident;
+        engine?: string;
+      };
+
+      if (!data.ok || !data.incident) return null;
+
+      const generated = data.incident;
+      setIncidents((prev) => {
+        if (prev.some((item) => item.id === generated.id)) return prev;
+        const next = [generated, ...prev].slice(0, MAX_STORED_INCIDENTS);
+        broadcastIncidents(next);
+        return next;
+      });
+      setLastAiIncident(generated);
+      setLastAiEngine(data.engine || "predictive-ai-24-7");
+      setNextRunInSec(autopilotIntervalSec);
+      return generated;
+    } catch (err) {
+      console.warn("AI Autopilot cycle skipped:", err);
+      return null;
+    } finally {
+      isGeneratingRef.current = false;
+      setIsGeneratingRisk(false);
+    }
+  }, [autopilotIntervalSec, broadcastIncidents]);
+
+  // 24/7 continuous 1-second ticker that auto-fires AI risk generation
+  useEffect(() => {
+    if (!isLoaded || !autopilotEnabled) return;
+
+    const timer = window.setInterval(() => {
+      setNextRunInSec((prev) => {
+        if (prev <= 1) {
+          void triggerAiRiskNow();
+          return autopilotIntervalSec;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [isLoaded, autopilotEnabled, autopilotIntervalSec, triggerAiRiskNow]);
+
+  const toggleAutopilot = useCallback(() => {
+    setAutopilotEnabled((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(AUTOPILOT_ENABLED_KEY, String(next));
+      } catch {
+        // ignore
+      }
+      if (next) setNextRunInSec(autopilotIntervalSec);
+      return next;
+    });
+  }, [autopilotIntervalSec]);
+
+  const setAutopilotInterval = useCallback((seconds: number) => {
+    setAutopilotIntervalSec(seconds);
+    setNextRunInSec(seconds);
+    try {
+      localStorage.setItem(AUTOPILOT_INTERVAL_KEY, String(seconds));
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const dismissLastAiIncident = useCallback(() => {
+    setLastAiIncident(null);
+  }, []);
+
   const addIncident = useCallback(
     (newIncidentData: Omit<Incident, "id" | "createdAt">): Incident => {
       const uniqueSuffix = `${Date.now().toString().slice(-4)}${Math.random()
@@ -414,13 +578,16 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
       };
 
       setIncidents((prev) => {
-        const next = [newIncident, ...prev];
+        const next = [newIncident, ...prev].slice(0, MAX_STORED_INCIDENTS);
         broadcastIncidents(next);
         return next;
       });
 
       setMySubmittedIds((prev) => {
-        const next = [newIncident.id, ...prev.filter((id) => id !== newIncident.id)];
+        const next = [
+          newIncident.id,
+          ...prev.filter((id) => id !== newIncident.id),
+        ];
         writeStringArray(MY_REPORTS_KEY, next);
         return next;
       });
@@ -456,9 +623,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
 
       setIncidents((prev) => {
         const next = prev.map((item) =>
-          item.id === id
-            ? { ...item, status: normalized, resolvedAt }
-            : item
+          item.id === id ? { ...item, status: normalized, resolvedAt } : item
         );
         broadcastIncidents(next);
         return next;
@@ -531,6 +696,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
 
   const resetDemoData = useCallback(() => {
     setIncidents(INITIAL_INCIDENTS);
+    setLastAiIncident(null);
     broadcastIncidents(INITIAL_INCIDENTS);
     try {
       localStorage.removeItem(STORAGE_KEY);
@@ -549,6 +715,17 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
         configIssue: supabaseConfigIssue,
         mySubmittedIds,
         upvotedIds,
+        autopilotEnabled,
+        autopilotIntervalSec,
+        nextRunInSec,
+        isGeneratingRisk,
+        aiGeneratedCount,
+        lastAiIncident,
+        lastAiEngine,
+        toggleAutopilot,
+        setAutopilotInterval,
+        triggerAiRiskNow,
+        dismissLastAiIncident,
         addIncident,
         updateIncidentStatus,
         updateStatus: updateIncidentStatus,

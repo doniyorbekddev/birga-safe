@@ -20,10 +20,13 @@ import {
   ThumbsUp,
   ExternalLink,
   MessageSquareText,
+  Bot,
+  Play,
+  Pause,
+  Sparkles,
 } from "lucide-react";
 import { useIncidents } from "@/context/IncidentContext";
-import { useLanguage } from "@/context/LanguageContext";
-import { Incident, IncidentCategory } from "@/types/incident";
+import { Incident } from "@/types/incident";
 import { TASHKENT_DISTRICTS } from "@/data/districts";
 import { IncidentVisualPlaceholder } from "@/components/IncidentVisualPlaceholder";
 import type { MapDisplayMode } from "@/components/TashkentMap";
@@ -55,23 +58,38 @@ const FILTERS: FilterOption[] = [
   "Hal qilingan",
 ];
 
-function formatRelativeTime(iso: string, lang: "uz" | "ru"): string {
+function formatRelativeTime(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
   const mins = Math.max(1, Math.floor(diffMs / 60000));
-  if (mins < 60) {
-    return lang === "ru" ? `${mins} мин. назад` : `${mins} daqiqa oldin`;
-  }
+  if (mins < 60) return `${mins} daqiqa oldin`;
   const hours = Math.floor(mins / 60);
-  if (hours < 24) {
-    return lang === "ru" ? `${hours} ч. назад` : `${hours} soat oldin`;
-  }
+  if (hours < 24) return `${hours} soat oldin`;
   const days = Math.floor(hours / 24);
-  return lang === "ru" ? `${days} дн. назад` : `${days} kun oldin`;
+  return `${days} kun oldin`;
+}
+
+function formatCountdown(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
 export default function HomePage() {
-  const { incidents, upvotedIds, toggleUpvote } = useIncidents();
-  const { lang, t, translateCategory, translateStatus } = useLanguage();
+  const {
+    incidents,
+    upvotedIds,
+    toggleUpvote,
+    autopilotEnabled,
+    autopilotIntervalSec,
+    nextRunInSec,
+    isGeneratingRisk,
+    aiGeneratedCount,
+    lastAiIncident,
+    toggleAutopilot,
+    setAutopilotInterval,
+    triggerAiRiskNow,
+    dismissLastAiIncident,
+  } = useIncidents();
 
   const [activeFilter, setActiveFilter] = useState<FilterOption>("Barchasi");
   const [districtFilter, setDistrictFilter] = useState<string>("Barchasi");
@@ -120,10 +138,14 @@ export default function HomePage() {
     return incidents.find((i) => i.id === selectedIncident.id) || null;
   }, [incidents, selectedIncident]);
 
-  const filterLabel = (f: FilterOption) => {
-    if (f === "Barchasi") return t("Barchasi", "Все");
-    if (f === "Hal qilingan") return t("Hal qilingan", "Решённые");
-    return translateCategory(f as IncidentCategory);
+  const handleInstantAiRisk = async () => {
+    const created = await triggerAiRiskNow();
+    if (created) {
+      setActiveFilter("Barchasi");
+      setDistrictFilter("Barchasi");
+      setSearchQuery("");
+      setSelectedIncident(created);
+    }
   };
 
   return (
@@ -132,13 +154,10 @@ export default function HomePage() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
-            {t("Jonli Xavfsizlik Xaritasi", "Живая карта безопасности")}
+            Jonli Xavfsizlik Xaritasi
           </h1>
           <p className="text-xs sm:text-sm text-gray-400">
-            {t(
-              "Toshkent shahri va mahallalari bo'ylab real vaqt rejimidagi AI-monitoring",
-              "AI-мониторинг городской безопасности Ташкента и махаллей в реальном времени"
-            )}
+            Toshkent shahri va mahallalari bo&apos;ylab 24/7 avtonom AI-monitoring
           </p>
         </div>
         <Link
@@ -146,18 +165,136 @@ export default function HomePage() {
           className="btn-sheen inline-flex items-center justify-center gap-2 rounded-xl bg-[#3B82F6] px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-[#3B82F6]/25 hover:bg-[#2563EB]"
         >
           <PlusCircle className="h-4 w-4" />
-          <span>
-            {t("3 soniyali AI-xabar yuborish", "Отправить AI-сигнал за 3с")}
-          </span>
+          <span>3 soniyali AI-xabar yuborish</span>
         </Link>
       </div>
+
+      {/* Autonomous 24/7 AI Risk Autopilot Strip */}
+      <section className="rounded-2xl border border-[#10B981]/35 bg-gradient-to-r from-[#10B981]/10 via-[#111827] to-[#111827] p-3.5 sm:p-4">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-start sm:items-center gap-3">
+            <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#10B981]/40 bg-[#10B981]/15 text-[#10B981]">
+              <Bot
+                className={`h-5 w-5 ${isGeneratingRisk ? "animate-spin" : ""}`}
+              />
+              {autopilotEnabled && (
+                <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-[#10B981] animate-pulse" />
+              )}
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-bold text-white">
+                  AI Avtopilot 24/7 — Avtomatik Risk Monitoring
+                </span>
+                <span
+                  className={`rounded-md px-2 py-0.5 font-mono text-[10px] font-bold ${
+                    autopilotEnabled
+                      ? "bg-[#10B981]/20 text-[#10B981] border border-[#10B981]/40"
+                      : "bg-gray-800 text-gray-400 border border-gray-700"
+                  }`}
+                >
+                  {isGeneratingRisk
+                    ? "AI TAHLIL QILMOQDA..."
+                    : autopilotEnabled
+                    ? `FAOL • ${formatCountdown(nextRunInSec)}`
+                    : "PAUZA"}
+                </span>
+                {aiGeneratedCount > 0 && (
+                  <span className="rounded-md bg-[#3B82F6]/15 px-2 py-0.5 font-mono text-[10px] font-bold text-[#93C5FD] border border-[#3B82F6]/30">
+                    AI yuklagan: {aiGeneratedCount} ta
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 text-xs text-gray-400">
+                Sun&apos;iy intellekt Toshkent tumanlaridagi xavflarni 24/7 avtomatik tahlil qilib, to&apos;g&apos;ridan-to&apos;g&apos;ri xaritaga joylaydi.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <select
+              value={autopilotIntervalSec}
+              onChange={(e) => setAutopilotInterval(Number(e.target.value))}
+              aria-label="AI skanerlash oralig'i"
+              className="rounded-lg border border-[#1F2937] bg-[#0B0F19] px-2.5 py-1.5 text-xs text-gray-200 focus:border-[#10B981] focus:outline-none"
+            >
+              <option value={30}>Har 30 soniya</option>
+              <option value={45}>Har 45 soniya</option>
+              <option value={90}>Har 90 soniya</option>
+              <option value={300}>Har 5 daqiqa</option>
+            </select>
+
+            <button
+              type="button"
+              onClick={handleInstantAiRisk}
+              disabled={isGeneratingRisk}
+              className="btn-sheen inline-flex items-center gap-1.5 rounded-lg bg-[#10B981] px-3 py-1.5 text-xs font-bold text-[#0B0F19] hover:bg-[#059669] hover:text-white disabled:opacity-60 transition-colors"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>
+                {isGeneratingRisk ? "Yaratilmoqda..." : "Hozir AI risk yaratish"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleAutopilot}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#1F2937] bg-[#0B0F19] px-3 py-1.5 text-xs font-semibold text-gray-200 hover:border-gray-600 transition-colors"
+            >
+              {autopilotEnabled ? (
+                <>
+                  <Pause className="h-3.5 w-3.5 text-[#F59E0B]" />
+                  <span>Pauza</span>
+                </>
+              ) : (
+                <>
+                  <Play className="h-3.5 w-3.5 text-[#10B981]" />
+                  <span>Yoqish</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Live AI Auto-Detection Notification Banner */}
+      {lastAiIncident && (
+        <div className="animate-slide-up-pop flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-xl border border-[#3B82F6]/40 bg-[#3B82F6]/10 px-4 py-2.5 text-xs">
+          <div className="flex items-center gap-2 text-gray-200 min-w-0">
+            <Bot className="h-4 w-4 text-[#3B82F6] shrink-0" />
+            <span className="truncate">
+              <strong className="text-[#93C5FD]">AI Avtopilot 24/7</strong>{" "}
+              yangi xavfni xaritaga joyladi:{" "}
+              <strong className="text-white">{lastAiIncident.title}</strong> (
+              {lastAiIncident.riskScore}/100 • {lastAiIncident.agency})
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSelectedIncident(lastAiIncident)}
+              className="rounded-lg bg-[#3B82F6] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#2563EB]"
+            >
+              Xaritada ko&apos;rish
+            </button>
+            <button
+              type="button"
+              onClick={dismissLastAiIncident}
+              aria-label="Yopish"
+              className="rounded-lg p-1 text-gray-400 hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* 4 KPI Cards */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         <div className="cmd-card animate-fade-up stagger-1 rounded-xl border border-[#1F2937] bg-[#111827] p-4 shadow-sm">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-gray-400">
-              {t("Jami signallar", "Всего сигналов")}
+              Jami signallar
             </span>
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#3B82F6]/15 text-[#3B82F6]">
               <Activity className="h-4 w-4" />
@@ -168,7 +305,7 @@ export default function HomePage() {
               {stats.total}
             </span>
             <span className="text-xs text-[#3B82F6]">
-              +{stats.last24h} {t("24 soatda", "за 24ч")}
+              +{stats.last24h} 24 soatda
             </span>
           </div>
         </div>
@@ -176,7 +313,7 @@ export default function HomePage() {
         <div className="cmd-card animate-fade-up stagger-2 rounded-xl border border-[#EF4444]/30 bg-[#111827] p-4 shadow-sm">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-gray-400">
-              {t("Yuqori xavf (80+)", "Высокий риск (80+)")}
+              Yuqori xavf (80+)
             </span>
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#EF4444]/15 text-[#EF4444]">
               <AlertTriangle className="h-4 w-4" />
@@ -186,17 +323,13 @@ export default function HomePage() {
             <span className="font-mono text-2xl sm:text-3xl font-bold text-[#EF4444]">
               {stats.highRisk}
             </span>
-            <span className="text-xs text-gray-400">
-              {t("tezkor chora", "срочно")}
-            </span>
+            <span className="text-xs text-gray-400">tezkor chora</span>
           </div>
         </div>
 
         <div className="cmd-card animate-fade-up stagger-3 rounded-xl border border-[#1F2937] bg-[#111827] p-4 shadow-sm">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-gray-400">
-              {t("Jarayonda", "В работе")}
-            </span>
+            <span className="text-xs font-medium text-gray-400">Jarayonda</span>
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#F59E0B]/15 text-[#F59E0B]">
               <Clock className="h-4 w-4" />
             </div>
@@ -205,16 +338,14 @@ export default function HomePage() {
             <span className="font-mono text-2xl sm:text-3xl font-bold text-[#F59E0B]">
               {stats.inProgress}
             </span>
-            <span className="text-xs text-gray-400">
-              {t("brigada yo'lda", "бригада в пути")}
-            </span>
+            <span className="text-xs text-gray-400">brigada yo&apos;lda</span>
           </div>
         </div>
 
         <div className="cmd-card animate-fade-up stagger-4 rounded-xl border border-[#1F2937] bg-[#111827] p-4 shadow-sm">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-gray-400">
-              {t("Hal qilinganlar", "Решённые")}
+              Hal qilinganlar
             </span>
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#10B981]/15 text-[#10B981]">
               <CheckCircle2 className="h-4 w-4" />
@@ -240,7 +371,7 @@ export default function HomePage() {
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-1.5 pr-1 text-xs font-medium text-gray-400">
               <Filter className="h-3.5 w-3.5" />
-              <span>{t("Filtr:", "Фильтр:")}</span>
+              <span>Filtr:</span>
             </div>
             {FILTERS.map((filter) => {
               const active = activeFilter === filter;
@@ -255,33 +386,31 @@ export default function HomePage() {
                       : "bg-[#0B0F19] text-gray-400 border border-[#1F2937] hover:border-gray-600 hover:text-gray-200"
                   }`}
                 >
-                  {filterLabel(filter)}
+                  {filter}
                 </button>
               );
             })}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Search */}
             <div className="relative flex-1 sm:flex-initial">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-500" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t("ID, ko'cha yoki muammo...", "ID, улица или проблема...")}
+                placeholder="ID, ko'cha yoki muammo..."
                 className="w-full sm:w-48 rounded-lg border border-[#1F2937] bg-[#0B0F19] pl-8 pr-2.5 py-1.5 text-xs text-white placeholder:text-gray-600 focus:border-[#3B82F6] focus:outline-none"
               />
             </div>
 
-            {/* District filter */}
             <select
               value={districtFilter}
               onChange={(e) => setDistrictFilter(e.target.value)}
-              aria-label={t("Tuman bo'yicha filtr", "Фильтр по району")}
+              aria-label="Tuman bo'yicha filtr"
               className="rounded-lg border border-[#1F2937] bg-[#0B0F19] px-2.5 py-1.5 text-xs text-gray-200 focus:border-[#3B82F6] focus:outline-none"
             >
-              <option value="Barchasi">{t("Barcha tumanlar", "Все районы")}</option>
+              <option value="Barchasi">Barcha tumanlar</option>
               {TASHKENT_DISTRICTS.map((d) => (
                 <option key={d.name} value={d.name}>
                   {d.name}
@@ -289,16 +418,15 @@ export default function HomePage() {
               ))}
             </select>
 
-            {/* Map Layer Mode */}
             <div className="inline-flex items-center rounded-lg border border-[#1F2937] bg-[#0B0F19] p-0.5 text-[11px]">
               <span className="hidden sm:inline-flex items-center gap-1 px-2 text-gray-500">
                 <Layers className="h-3 w-3" />
               </span>
               {(
                 [
-                  { id: "both", label: t("Ikkalasi", "Оба") },
-                  { id: "markers", label: t("Markerlar", "Маркеры") },
-                  { id: "heatmap", label: t("Issiqlik", "Тепловая") },
+                  { id: "both", label: "Ikkalasi" },
+                  { id: "markers", label: "Markerlar" },
+                  { id: "heatmap", label: "Issiqlik" },
                 ] as const
               ).map((m) => (
                 <button
@@ -322,15 +450,15 @@ export default function HomePage() {
         <div className="flex flex-wrap items-center gap-4 border-t border-[#1F2937]/70 pt-2.5 text-xs text-gray-400">
           <div className="flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-full bg-[#EF4444] shadow-[0_0_8px_#EF4444]" />
-            <span>{t("Yuqori xavf (80–100)", "Высокий риск (80–100)")}</span>
+            <span>Yuqori xavf (80–100)</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-full bg-[#F59E0B] shadow-[0_0_8px_#F59E0B]" />
-            <span>{t("O'rta xavf (50–79)", "Средний риск (50–79)")}</span>
+            <span>O&apos;rta xavf (50–79)</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-full bg-[#10B981] shadow-[0_0_8px_#10B981]" />
-            <span>{t("Hal qilingan", "Решено")}</span>
+            <span>Hal qilingan</span>
           </div>
         </div>
       </div>
@@ -346,19 +474,15 @@ export default function HomePage() {
             mapMode={mapMode}
           />
 
-          {/* Floating Map Counter */}
           {!currentSelected && (
             <div className="pointer-events-none absolute top-3 right-3 z-[400] rounded-lg border border-[#1F2937] bg-[#0B0F19]/85 px-3 py-1.5 text-xs backdrop-blur-md">
-              <span className="text-gray-400">
-                {t("Xaritada ko'rsatilmoqda: ", "На карте показано: ")}
-              </span>
+              <span className="text-gray-400">Xaritada ko&apos;rsatilmoqda: </span>
               <span className="font-mono font-bold text-white">
                 {filteredIncidents.length}
               </span>
             </div>
           )}
 
-          {/* Selected Incident Floating Card — positioned top-right on desktop so it is never clipped below the fold */}
           {currentSelected && (
             <div
               key={currentSelected.id}
@@ -375,17 +499,22 @@ export default function HomePage() {
                         : "bg-[#F59E0B]/15 text-[#F59E0B] border border-[#F59E0B]/30"
                     }`}
                   >
-                    {t("Xavf indeksi", "Индекс риска")}: {currentSelected.riskScore}/100
+                    Xavf indeksi: {currentSelected.riskScore}/100
                   </span>
                   <span className="rounded-md bg-[#0B0F19] px-2 py-0.5 font-mono text-[11px] text-gray-300 border border-[#1F2937]">
-                    {translateStatus(currentSelected.status)}
+                    {currentSelected.status}
                   </span>
+                  {currentSelected.reporter === "AI Avtopilot 24/7" && (
+                    <span className="rounded-md bg-[#10B981]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#10B981] border border-[#10B981]/30">
+                      AI 24/7
+                    </span>
+                  )}
                 </div>
                 <button
                   type="button"
                   onClick={() => setSelectedIncident(null)}
                   className="rounded-lg p-1 text-gray-400 hover:bg-[#1F2937] hover:text-white transition-colors"
-                  aria-label={t("Yopish", "Закрыть")}
+                  aria-label="Yopish"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -410,7 +539,7 @@ export default function HomePage() {
                 <div className="mt-2.5 rounded-xl border border-[#10B981]/30 bg-[#10B981]/10 p-2.5 text-xs text-[#A7F3D0]">
                   <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#10B981] mb-0.5">
                     <MessageSquareText className="h-3 w-3" />
-                    <span>{t("Inspektor izohi", "Комментарий инспектора")}</span>
+                    <span>Inspektor izohi</span>
                   </div>
                   <p>{currentSelected.inspectorNote}</p>
                 </div>
@@ -421,7 +550,7 @@ export default function HomePage() {
                   <Building2 className="h-3.5 w-3.5 text-[#3B82F6] shrink-0" />
                   <div className="truncate">
                     <div className="text-[10px] text-gray-500">
-                      {t("Mas'ul organ", "Ответственный орган")}
+                      Mas&apos;ul organ
                     </div>
                     <div className="font-semibold text-white truncate">
                       {currentSelected.agency}
@@ -432,7 +561,7 @@ export default function HomePage() {
                   <MapPin className="h-3.5 w-3.5 text-[#F59E0B] shrink-0" />
                   <div className="truncate">
                     <div className="text-[10px] text-gray-500">
-                      {t("Tuman / Mahalla", "Район / Махалля")}
+                      Tuman / Mahalla
                     </div>
                     <div className="font-semibold text-white truncate">
                       {currentSelected.district}, {currentSelected.mahalla}
@@ -441,7 +570,6 @@ export default function HomePage() {
                 </div>
               </div>
 
-              {/* Community Confirmation & Maps Link */}
               <div className="mt-3 flex items-center justify-between gap-2">
                 <button
                   type="button"
@@ -453,7 +581,7 @@ export default function HomePage() {
                   }`}
                 >
                   <ThumbsUp className="h-3.5 w-3.5" />
-                  <span>{t("Tasdiqlash", "Подтвердить")}</span>
+                  <span>Tasdiqlash</span>
                   <span className="font-mono font-bold">
                     ({currentSelected.upvotes ?? 1})
                   </span>
@@ -473,7 +601,7 @@ export default function HomePage() {
               <div className="mt-2.5 flex items-center justify-between text-[11px] text-gray-500">
                 <span className="truncate">{currentSelected.address}</span>
                 <span className="shrink-0 ml-2">
-                  {formatRelativeTime(currentSelected.createdAt, lang)}
+                  {formatRelativeTime(currentSelected.createdAt)}
                 </span>
               </div>
             </div>
@@ -486,11 +614,11 @@ export default function HomePage() {
             <div className="flex items-center gap-2">
               <Shield className="h-4 w-4 text-[#3B82F6]" />
               <h2 className="text-sm font-semibold text-white">
-                {t("Tezkor signallar lentasi", "Лента оперативных сигналов")}
+                Tezkor signallar lentasi
               </h2>
             </div>
             <span className="rounded-md bg-[#0B0F19] px-2 py-0.5 font-mono text-xs text-gray-400 border border-[#1F2937]">
-              {filteredIncidents.length} {t("ta", "шт.")}
+              {filteredIncidents.length} ta
             </span>
           </div>
 
@@ -498,6 +626,7 @@ export default function HomePage() {
             {filteredIncidents.map((inc) => {
               const isSelected = currentSelected?.id === inc.id;
               const isResolved = inc.status === "Hal qilingan";
+              const isAiAuto = inc.reporter === "AI Avtopilot 24/7";
               const riskColor = isResolved
                 ? "text-[#10B981] bg-[#10B981]/10 border-[#10B981]/30"
                 : inc.riskScore >= 80
@@ -516,9 +645,16 @@ export default function HomePage() {
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <span className="text-xs font-semibold text-white line-clamp-1">
-                      {inc.title}
-                    </span>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      {isAiAuto && (
+                        <span className="shrink-0 rounded bg-[#10B981]/15 px-1 py-0.5 font-mono text-[9px] font-bold text-[#10B981]">
+                          AI
+                        </span>
+                      )}
+                      <span className="text-xs font-semibold text-white line-clamp-1">
+                        {inc.title}
+                      </span>
+                    </div>
                     <span
                       className={`shrink-0 rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-bold ${riskColor}`}
                     >
@@ -532,7 +668,7 @@ export default function HomePage() {
                       <span className="text-gray-300 truncate">{inc.agency}</span>
                     </div>
                     <span className="flex shrink-0 items-center gap-0.5 text-gray-500">
-                      {translateStatus(inc.status)}
+                      {inc.status}
                       <ChevronRight className="h-3 w-3" />
                     </span>
                   </div>
@@ -541,10 +677,7 @@ export default function HomePage() {
             })}
             {filteredIncidents.length === 0 && (
               <div className="flex h-40 items-center justify-center px-4 text-center text-xs text-gray-500">
-                {t(
-                  "Ushbu filtr bo'yicha signallar topilmadi.",
-                  "По данному фильтру сигналов не найдено."
-                )}
+                Ushbu filtr bo&apos;yicha signallar topilmadi.
               </div>
             )}
           </div>

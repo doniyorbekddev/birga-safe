@@ -23,6 +23,8 @@ import {
   MessageSquarePlus,
   Gauge,
   Info,
+  Bot,
+  Sparkles,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -38,7 +40,6 @@ import {
 } from "recharts";
 import { useIncidents } from "@/context/IncidentContext";
 import { useAuth } from "@/context/AuthContext";
-import { useLanguage } from "@/context/LanguageContext";
 import { IncidentStatus, ResponsibleAgency } from "@/types/incident";
 import {
   getSavedGmailSubscribers,
@@ -68,6 +69,12 @@ export default function AdminDashboardPage() {
     updateIncidentNote,
     resetDemoData,
     configIssue,
+    autopilotEnabled,
+    nextRunInSec,
+    aiGeneratedCount,
+    isGeneratingRisk,
+    toggleAutopilot,
+    triggerAiRiskNow,
   } = useIncidents();
   const {
     user,
@@ -76,7 +83,6 @@ export default function AdminDashboardPage() {
     signInInspector,
     signInDemoInspector,
   } = useAuth();
-  const { t, translateStatus, translateCategory } = useLanguage();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"Barchasi" | IncidentStatus>(
@@ -93,11 +99,9 @@ export default function AdminDashboardPage() {
   const [exportToast, setExportToast] = useState<string | null>(null);
   const [dismissConfigHint, setDismissConfigHint] = useState(false);
 
-  // Inspector note editor state
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
 
-  // Inspector Access Gate form state
   const [gateEmail, setGateEmail] = useState("inspektor@birgasafe.uz");
   const [gateCode, setGateCode] = useState("");
   const [gateError, setGateError] = useState<string | null>(null);
@@ -111,42 +115,25 @@ export default function AdminDashboardPage() {
     setGateError(null);
     const res = await signInInspector(gateEmail, gateCode);
     if (!res.ok) {
-      setGateError(
-        res.error || t("Kirish kodi noto'g'ri.", "Неверный код доступа.")
-      );
+      setGateError(res.error || "Kirish kodi noto'g'ri.");
     }
   };
 
   const handleAddSubscriber = () => {
     const cleaned = newEmail.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
-      setEmailFeedback(
-        t(
-          "Iltimos, to'g'ri Gmail manzilini kiriting.",
-          "Пожалуйста, введите корректный Gmail-адрес."
-        )
-      );
+      setEmailFeedback("Iltimos, to'g'ri Gmail manzilini kiriting.");
       return;
     }
     if (subscribers.includes(cleaned)) {
-      setEmailFeedback(
-        t(
-          "Bu Gmail manzili ro'yxatda mavjud.",
-          "Этот Gmail-адрес уже есть в списке."
-        )
-      );
+      setEmailFeedback("Bu Gmail manzili ro'yxatda mavjud.");
       return;
     }
     const updated = [...subscribers, cleaned];
     setSubscribers(updated);
     saveGmailSubscribers(updated);
     setNewEmail("");
-    setEmailFeedback(
-      t(
-        `${cleaned} avtomatik xabarnoma ro'yxatiga qo'shildi.`,
-        `${cleaned} добавлен в список автоматических уведомлений.`
-      )
-    );
+    setEmailFeedback(`${cleaned} avtomatik xabarnoma ro'yxatiga qo'shildi.`);
   };
 
   const handleRemoveSubscriber = (email: string) => {
@@ -182,23 +169,15 @@ export default function AdminDashboardPage() {
       const data = (await res.json()) as { sent?: boolean; message?: string };
       setEmailFeedback(
         data.message ||
-          (data.sent
-            ? t("Test xabar yuborildi!", "Тестовое письмо отправлено!")
-            : t("Xabar yuborilmadi.", "Письмо не отправлено."))
+          (data.sent ? "Test xabar yuborildi!" : "Xabar yuborilmadi.")
       );
     } catch {
-      setEmailFeedback(
-        t(
-          "Test xabar yuborishda tarmoq xatosi yuz berdi.",
-          "Ошибка сети при отправке тестового письма."
-        )
-      );
+      setEmailFeedback("Test xabar yuborishda tarmoq xatosi yuz berdi.");
     } finally {
       setIsSendingTest(false);
     }
   };
 
-  // Predictive Alerts: districts with 3+ active signals
   const predictiveAlerts = useMemo(() => {
     const byDistrict: Record<
       string,
@@ -254,18 +233,11 @@ export default function AdminDashboardPage() {
     setExportToast(null);
     try {
       await exportIncidentsToPdf(incidents, predictiveAlerts);
-      setExportToast(
-        t(
-          "Rasmiy PDF-hisobot muvaffaqiyatli yuklab olindi.",
-          "Официальный PDF-отчёт успешно скачан."
-        )
-      );
+      setExportToast("Rasmiy PDF-hisobot muvaffaqiyatli yuklab olindi.");
       setTimeout(() => setExportToast(null), 4000);
     } catch (err) {
       console.error("PDF export error:", err);
-      setExportToast(
-        t("PDF yaratishda xatolik yuz berdi.", "Ошибка генерации PDF.")
-      );
+      setExportToast("PDF yaratishda xatolik yuz berdi.");
     } finally {
       setIsExportingPdf(false);
     }
@@ -273,16 +245,10 @@ export default function AdminDashboardPage() {
 
   const handleDownloadCsv = () => {
     exportIncidentsToCsv(filteredIncidents);
-    setExportToast(
-      t(
-        "CSV (Excel) jadvali muvaffaqiyatli yuklab olindi.",
-        "Таблица CSV (Excel) успешно скачана."
-      )
-    );
+    setExportToast("CSV (Excel) jadvali muvaffaqiyatli yuklab olindi.");
     setTimeout(() => setExportToast(null), 4000);
   };
 
-  // Bar Chart Data: District breakdown
   const districtChartData = useMemo(() => {
     const map: Record<
       string,
@@ -303,7 +269,6 @@ export default function AdminDashboardPage() {
     );
   }, [incidents]);
 
-  // Pie Chart + SLA Agency Performance Data
   const agencyPerformance = useMemo(() => {
     const map: Record<
       string,
@@ -342,15 +307,10 @@ export default function AdminDashboardPage() {
         resolutionRate: Math.round(
           (item.resolved / Math.max(1, item.value)) * 100
         ),
-        activeRate: Math.round(
-          ((item.resolved + item.inProgress * 0.5) / Math.max(1, item.value)) *
-            100
-        ),
       }))
       .sort((a, b) => b.value - a.value);
   }, [incidents]);
 
-  // Filtered Incidents Table
   const filteredIncidents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return incidents
@@ -387,7 +347,6 @@ export default function AdminDashboardPage() {
     setNoteDraft("");
   };
 
-  // Role-based Access Gate for unauthenticated / non-inspector users
   if (isAuthLoaded && !isInspector) {
     return (
       <div className="mx-auto flex min-h-[calc(100vh-10rem)] max-w-lg items-center justify-center px-4 py-10">
@@ -397,22 +356,15 @@ export default function AdminDashboardPage() {
               <Lock className="h-6 w-6" />
             </div>
             <h1 className="text-xl font-bold text-white">
-              {t(
-                "Inspektor & Prediktiv Dashboard",
-                "Панель инспектора и предиктивной аналитики"
-              )}
+              Inspektor &amp; Prediktiv Dashboard
             </h1>
             <p className="text-xs sm:text-sm text-gray-400">
-              {t(
-                "Ushbu bo'lim faqat vakolatli inspektorlar uchun himoyalangan. Signallarni boshqarish va hisobot yuklash uchun inspektor sifatida kiring.",
-                "Этот раздел защищён ролью инспектора. Войдите как инспектор для управления статусами и выгрузки отчётов."
-              )}
+              Ushbu bo&apos;lim faqat vakolatli inspektorlar uchun himoyalangan. Signallarni boshqarish va hisobot yuklash uchun inspektor sifatida kiring.
             </p>
             {user && (
               <div className="inline-flex items-center gap-1.5 rounded-lg border border-[#F59E0B]/30 bg-[#F59E0B]/10 px-3 py-1 text-[11px] text-[#FCD34D]">
                 <span>
-                  {t("Hozirgi rolingiz:", "Ваша текущая роль:")}{" "}
-                  <strong>{user.role}</strong>
+                  Hozirgi rolingiz: <strong>{user.role}</strong>
                 </span>
               </div>
             )}
@@ -421,7 +373,7 @@ export default function AdminDashboardPage() {
           <form onSubmit={handleGateSubmit} className="space-y-3">
             <div>
               <label className="mb-1 block text-xs font-medium text-gray-400">
-                {t("Xizmat email", "Служебный email")}
+                Xizmat email
               </label>
               <input
                 type="email"
@@ -433,7 +385,7 @@ export default function AdminDashboardPage() {
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-gray-400">
-                {t("Inspektor kodi", "Код доступа инспектора")}{" "}
+                Inspektor kodi{" "}
                 <span className="font-mono text-[11px] text-[#93C5FD]">
                   (Demo: BIRGA2026)
                 </span>
@@ -462,16 +414,14 @@ export default function AdminDashboardPage() {
               className="btn-sheen w-full flex items-center justify-center gap-2 rounded-xl bg-[#3B82F6] py-2.5 text-sm font-semibold text-white hover:bg-[#2563EB]"
             >
               <ShieldCheck className="h-4 w-4" />
-              <span>
-                {t("Inspektor sifatida kirish", "Войти как инспектор")}
-              </span>
+              <span>Inspektor sifatida kirish</span>
             </button>
           </form>
 
           <div className="relative flex items-center justify-center">
             <div className="w-full border-t border-[#1F2937]" />
             <span className="absolute bg-[#111827] px-3 text-[11px] text-gray-500">
-              {t("yoki tezkor ko'rish", "или быстрый просмотр")}
+              yoki tezkor ko&apos;rish
             </span>
           </div>
 
@@ -481,12 +431,7 @@ export default function AdminDashboardPage() {
             className="w-full flex items-center justify-center gap-2 rounded-xl border border-[#10B981]/40 bg-[#10B981]/10 py-2.5 text-xs font-semibold text-[#10B981] hover:bg-[#10B981]/20 transition-colors"
           >
             <ShieldCheck className="h-4 w-4" />
-            <span>
-              {t(
-                "Demo Inspektor sifatida darhol ochish",
-                "Войти в 1 клик как Демо-инспектор"
-              )}
-            </span>
+            <span>Demo Inspektor sifatida darhol ochish</span>
           </button>
         </div>
       </div>
@@ -499,16 +444,10 @@ export default function AdminDashboardPage() {
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
-            {t(
-              "Inspektor & Prediktiv Dashboard",
-              "Панель инспектора и предиктивной аналитики"
-            )}
+            Inspektor &amp; Prediktiv Dashboard
           </h1>
           <p className="text-xs sm:text-sm text-gray-400">
-            {t(
-              "Xavf klasterlarini oldindan aniqlash, idoralararo muvofiqlashtirish va tezkor boshqaruv",
-              "Раннее выявление кластеров риска, межведомственная координация и оперативное управление"
-            )}
+            24/7 AI xavf klasterlarini oldindan aniqlash, idoralararo muvofiqlashtirish va tezkor boshqaruv
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -520,9 +459,7 @@ export default function AdminDashboardPage() {
           >
             <FileDown className="h-4 w-4" />
             <span>
-              {isExportingPdf
-                ? t("PDF yaratilmoqda...", "Создание PDF...")
-                : t("PDF-hisobot yuklash", "Скачать PDF-отчёт")}
+              {isExportingPdf ? "PDF yaratilmoqda..." : "PDF-hisobot yuklash"}
             </span>
           </button>
           <button
@@ -531,7 +468,7 @@ export default function AdminDashboardPage() {
             className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#10B981]/40 bg-[#10B981]/10 px-3.5 py-2 text-xs font-semibold text-[#10B981] hover:bg-[#10B981]/20 transition-colors"
           >
             <FileSpreadsheet className="h-3.5 w-3.5" />
-            <span>{t("CSV (Excel)", "CSV (Excel)")}</span>
+            <span>CSV (Excel)</span>
           </button>
           <button
             type="button"
@@ -539,7 +476,7 @@ export default function AdminDashboardPage() {
             className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#1F2937] bg-[#111827] px-3.5 py-2 text-xs font-medium text-gray-300 hover:border-gray-600 hover:text-white transition-colors"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            <span>{t("Demo tiklash", "Сброс демо")}</span>
+            <span>Demo tiklash</span>
           </button>
         </div>
       </div>
@@ -552,23 +489,65 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
-      {/* Optional Supabase Config Diagnostic Notice (only if misconfigured dashboard URL) */}
+      {/* AI Autopilot 24/7 Control Card */}
+      <section className="rounded-2xl border border-[#10B981]/35 bg-[#111827] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#10B981]/40 bg-[#10B981]/15 text-[#10B981]">
+            <Bot className={`h-5 w-5 ${isGeneratingRisk ? "animate-spin" : ""}`} />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-bold text-white">
+                AI Avtopilot 24/7 Dvigateli
+              </h2>
+              <span className="rounded-md bg-[#10B981]/15 px-2 py-0.5 font-mono text-[10px] font-bold text-[#10B981] border border-[#10B981]/30">
+                {autopilotEnabled ? `FAOL • ${nextRunInSec}s` : "PAUZA"}
+              </span>
+              <span className="rounded-md bg-[#3B82F6]/15 px-2 py-0.5 font-mono text-[10px] font-bold text-[#93C5FD]">
+                AI yaratgan: {aiGeneratedCount} ta
+              </span>
+            </div>
+            <p className="text-xs text-gray-400 mt-0.5">
+              Server Cron (har 30 daq, 24/7) + Jonli AI-skaner yangi xavflarni avtomatik xaritaga joylaydi.
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => void triggerAiRiskNow()}
+            disabled={isGeneratingRisk}
+            className="btn-sheen inline-flex items-center gap-1.5 rounded-xl bg-[#10B981] px-3.5 py-2 text-xs font-bold text-[#0B0F19] hover:bg-[#059669] hover:text-white disabled:opacity-60"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>
+              {isGeneratingRisk ? "AI yaratmoqda..." : "Hozir AI risk yaratish"}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={toggleAutopilot}
+            className="rounded-xl border border-[#1F2937] bg-[#0B0F19] px-3.5 py-2 text-xs font-semibold text-gray-200 hover:border-gray-600"
+          >
+            {autopilotEnabled ? "Pauza qilish" : "24/7 Yoqish"}
+          </button>
+        </div>
+      </section>
+
+      {/* Optional Supabase Config Diagnostic Notice */}
       {configIssue === "dashboard_url" && !dismissConfigHint && (
         <div className="rounded-xl border border-[#F59E0B]/35 bg-[#F59E0B]/10 p-3.5 text-xs text-[#FCD34D] flex items-start justify-between gap-3">
           <div className="flex items-start gap-2">
             <Info className="h-4 w-4 shrink-0 mt-0.5" />
             <span>
-              {t(
-                "Vercel sozlamasidagi NEXT_PUBLIC_SUPABASE_URL da Supabase Dashboard manzili ko'rsatilgan. Bulutli Realtime sinxronlash uchun uni loyiha API manziliga (https://<project-ref>.supabase.co) almashtiring. Hozir tizim xatosiz Lokal rejimda ishlamoqda.",
-                "В переменной NEXT_PUBLIC_SUPABASE_URL на Vercel указан URL панели Supabase вместо API проекта (https://<project-ref>.supabase.co). Сейчас система стабильно работает в локальном режиме."
-              )}
+              Vercel sozlamasidagi NEXT_PUBLIC_SUPABASE_URL da Supabase Dashboard manzili ko&apos;rsatilgan. Bulutli Realtime sinxronlash uchun uni loyiha API manziliga (https://&lt;project-ref&gt;.supabase.co) almashtiring. Hozir tizim xatosiz Lokal rejimda ishlamoqda.
             </span>
           </div>
           <button
             type="button"
             onClick={() => setDismissConfigHint(true)}
             className="text-[#FCD34D]/70 hover:text-white"
-            aria-label={t("Yopish", "Закрыть")}
+            aria-label="Yopish"
           >
             <X className="h-4 w-4" />
           </button>
@@ -581,14 +560,11 @@ export default function AdminDashboardPage() {
           <div className="flex items-center gap-2 min-w-0">
             <AlertOctagon className="h-5 w-5 shrink-0 text-[#EF4444]" />
             <h2 className="text-sm sm:text-base font-bold text-white">
-              {t(
-                "Prediktiv ogohlantirishlar (3+ faol signal klasterlari)",
-                "Предиктивные предупреждения (кластеры 3+ активных сигналов)"
-              )}
+              Prediktiv ogohlantirishlar (3+ faol signal klasterlari)
             </h2>
           </div>
           <span className="whitespace-nowrap shrink-0 rounded-md bg-[#EF4444]/15 px-2.5 py-1 font-mono text-xs font-semibold text-[#EF4444] border border-[#EF4444]/30">
-            {predictiveAlerts.length} {t("ta kritik zona", "крит. зон")}
+            {predictiveAlerts.length} ta kritik zona
           </span>
         </div>
 
@@ -596,10 +572,7 @@ export default function AdminDashboardPage() {
           <div className="rounded-2xl border border-[#10B981]/30 bg-[#10B981]/10 p-5 flex items-center gap-3 text-sm text-[#10B981]">
             <CheckCircle2 className="h-5 w-5 shrink-0" />
             <span>
-              {t(
-                "Hozirda 3 va undan ortiq faol signal to'plangan kritik tumanlar mavjud emas. Vaziyat barqaror.",
-                "Сейчас нет критических районов с 3 и более активными сигналами. Ситуация стабильна."
-              )}
+              Hozirda 3 va undan ortiq faol signal to&apos;plangan kritik tumanlar mavjud emas. Vaziyat barqaror.
             </span>
           </div>
         ) : (
@@ -616,10 +589,10 @@ export default function AdminDashboardPage() {
                     </span>
                     <div>
                       <h3 className="text-sm font-bold text-white">
-                        {alert.district} {t("tumani", "р-н")}
+                        {alert.district} tumani
                       </h3>
                       <span className="text-[11px] font-mono text-[#EF4444]">
-                        {t("KRITIK KLASTER", "КРИТ. КЛАСТЕР")}
+                        KRITIK KLASTER
                       </span>
                     </div>
                   </div>
@@ -627,21 +600,16 @@ export default function AdminDashboardPage() {
                     <div className="font-mono text-xl font-bold text-[#EF4444]">
                       {alert.activeCount}
                     </div>
-                    <div className="text-[10px] text-gray-400">
-                      {t("faol signal", "активных")}
-                    </div>
+                    <div className="text-[10px] text-gray-400">faol signal</div>
                   </div>
                 </div>
 
                 <p className="mt-3 text-xs text-gray-300 leading-relaxed">
-                  {t(
-                    `Ushbu hududda ${alert.activeCount} ta faol xavf signali to'plangan (o'rtacha xavf: ${alert.avgRisk}/100). ${alert.topAgencies
-                      .slice(0, 2)
-                      .join(" va ")} qo'shma reydini boshlash tavsiya etiladi.`,
-                    `В этом районе накопилось ${alert.activeCount} активных сигналов (средний риск: ${alert.avgRisk}/100). Рекомендуется совместный рейд ${alert.topAgencies
-                      .slice(0, 2)
-                      .join(" и ")}.`
-                  )}
+                  Ushbu hududda{" "}
+                  <strong className="text-white">{alert.activeCount} ta</strong>{" "}
+                  faol xavf signali to&apos;plangan (o&apos;rtacha xavf:{" "}
+                  <strong className="text-[#EF4444]">{alert.avgRisk}/100</strong>).{" "}
+                  {alert.topAgencies.slice(0, 2).join(" va ")} qo&apos;shma reydini boshlash tavsiya etiladi.
                 </p>
 
                 <div className="mt-3 flex flex-wrap gap-1.5">
@@ -666,14 +634,11 @@ export default function AdminDashboardPage() {
           <div className="flex items-center gap-2">
             <Gauge className="h-4 w-4 text-[#10B981]" />
             <h2 className="text-sm font-semibold text-white">
-              {t(
-                "Idoralararo ijro samaradorligi (SLA Reytingi)",
-                "Эффективность ведомств (SLA-рейтинг)"
-              )}
+              Idoralararo ijro samaradorligi (SLA Reytingi)
             </h2>
           </div>
           <span className="text-[11px] text-gray-500">
-            {t("Hal qilinish ko'rsatkichi", "Процент исполнения")}
+            Hal qilinish ko&apos;rsatkichi
           </span>
         </div>
 
@@ -699,12 +664,16 @@ export default function AdminDashboardPage() {
               </div>
               <div className="flex items-center justify-between text-[11px] text-gray-400">
                 <span>
-                  {t("Jami:", "Всего:")} <strong className="text-gray-200">{ag.value}</strong>
+                  Jami: <strong className="text-gray-200">{ag.value}</strong>
                 </span>
-                <span className={ag.criticalActive > 0 ? "text-[#EF4444]" : "text-[#10B981]"}>
+                <span
+                  className={
+                    ag.criticalActive > 0 ? "text-[#EF4444]" : "text-[#10B981]"
+                  }
+                >
                   {ag.criticalActive > 0
-                    ? `${ag.criticalActive} ${t("kritik", "крит.")}`
-                    : t("Barqaror", "Стабильно")}
+                    ? `${ag.criticalActive} kritik`
+                    : "Barqaror"}
                 </span>
               </div>
             </div>
@@ -714,26 +683,20 @@ export default function AdminDashboardPage() {
 
       {/* Block 2: Analytics Charts (Recharts) */}
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* District Bar Chart — all X-axis labels visible (interval=0, angled) */}
         <div className="lg:col-span-7 rounded-2xl border border-[#1F2937] bg-[#111827] p-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <TrendingUp className="h-4 w-4 text-[#3B82F6]" />
               <h2 className="text-sm font-semibold text-white">
-                {t(
-                  "Tumanlar kesimida signallar dinamikasi",
-                  "Динамика сигналов по районам"
-                )}
+                Tumanlar kesimida signallar dinamikasi
               </h2>
             </div>
             <div className="flex items-center gap-3 text-[11px] text-gray-400">
               <span className="flex items-center gap-1">
-                <span className="h-2 w-2 rounded-sm bg-[#EF4444]" />{" "}
-                {t("Faol", "Активные")}
+                <span className="h-2 w-2 rounded-sm bg-[#EF4444]" /> Faol
               </span>
               <span className="flex items-center gap-1">
-                <span className="h-2 w-2 rounded-sm bg-[#10B981]" />{" "}
-                {t("Hal qilingan", "Решённые")}
+                <span className="h-2 w-2 rounded-sm bg-[#10B981]" /> Hal qilingan
               </span>
             </div>
           </div>
@@ -776,14 +739,14 @@ export default function AdminDashboardPage() {
                 />
                 <Bar
                   dataKey="faol"
-                  name={t("Faol signallar", "Активные сигналы")}
+                  name="Faol signallar"
                   stackId="a"
                   fill="#EF4444"
                   radius={[0, 0, 0, 0]}
                 />
                 <Bar
                   dataKey="halQilingan"
-                  name={t("Hal qilingan", "Решённые")}
+                  name="Hal qilingan"
                   stackId="a"
                   fill="#10B981"
                   radius={[4, 4, 0, 0]}
@@ -793,15 +756,11 @@ export default function AdminDashboardPage() {
           </div>
         </div>
 
-        {/* Agency Donut Chart */}
         <div className="lg:col-span-5 rounded-2xl border border-[#1F2937] bg-[#111827] p-5">
           <div className="mb-4 flex items-center gap-2">
             <Building2 className="h-4 w-4 text-[#F59E0B]" />
             <h2 className="text-sm font-semibold text-white">
-              {t(
-                "Mas'ul organlar bo'yicha taqsimot",
-                "Распределение по ведомствам"
-              )}
+              Mas&apos;ul organlar bo&apos;yicha taqsimot
             </h2>
           </div>
 
@@ -875,13 +834,10 @@ export default function AdminDashboardPage() {
             </div>
             <div>
               <h2 className="text-sm font-semibold text-white">
-                {t("Avtomatik Gmail xabarnomalar", "Автоматические Gmail-уведомления")}
+                Avtomatik Gmail xabarnomalar
               </h2>
               <p className="text-[11px] text-gray-400">
-                {t(
-                  "Yangi signal yuborilganda quyidagi Gmail manzillariga avtomatik xabar jo'natiladi",
-                  "При поступлении нового сигнала уведомления отправляются на указанные адреса"
-                )}
+                Yangi signal yuborilganda quyidagi Gmail manzillariga avtomatik xabar jo&apos;natiladi
               </p>
             </div>
           </div>
@@ -894,9 +850,7 @@ export default function AdminDashboardPage() {
           >
             <Send className="h-3.5 w-3.5" />
             <span>
-              {isSendingTest
-                ? t("Yuborilmoqda...", "Отправка...")
-                : t("Test Gmail yuborish", "Тест Gmail")}
+              {isSendingTest ? "Yuborilmoqda..." : "Test Gmail yuborish"}
             </span>
           </button>
         </div>
@@ -909,10 +863,7 @@ export default function AdminDashboardPage() {
             onKeyDown={(e) => {
               if (e.key === "Enter") handleAddSubscriber();
             }}
-            placeholder={t(
-              "Yangi Gmail manzilini kiriting (masalan: inspektor@gmail.com)",
-              "Введите Gmail (например: inspektor@gmail.com)"
-            )}
+            placeholder="Yangi Gmail manzilini kiriting (masalan: inspektor@gmail.com)"
             className="flex-1 rounded-xl border border-[#1F2937] bg-[#0B0F19] px-3 py-2 text-xs text-white placeholder:text-gray-600 focus:border-[#3B82F6] focus:outline-none"
           />
           <button
@@ -921,7 +872,7 @@ export default function AdminDashboardPage() {
             className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#3B82F6] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2563EB] transition-colors"
           >
             <Plus className="h-3.5 w-3.5" />
-            <span>{t("Qo'shish", "Добавить")}</span>
+            <span>Qo&apos;shish</span>
           </button>
         </div>
 
@@ -937,7 +888,7 @@ export default function AdminDashboardPage() {
                   type="button"
                   onClick={() => handleRemoveSubscriber(email)}
                   className="text-gray-500 hover:text-[#EF4444]"
-                  aria-label={t("O'chirish", "Удалить")}
+                  aria-label="O'chirish"
                 >
                   <X className="h-3 w-3" />
                 </button>
@@ -953,14 +904,13 @@ export default function AdminDashboardPage() {
         )}
       </section>
 
-      {/* Block 3: Inspector Management Registry (Responsive Cards on Mobile + Table on Desktop) */}
+      {/* Block 3: Inspector Management Registry */}
       <section className="rounded-2xl border border-[#1F2937] bg-[#111827] overflow-hidden">
         <div className="flex flex-col gap-3 border-b border-[#1F2937] p-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-center gap-2">
             <ShieldAlert className="h-4 w-4 text-[#3B82F6]" />
             <h2 className="text-sm font-semibold text-white">
-              {t("Barcha signallar reyestri", "Реестр всех сигналов")} (
-              {filteredIncidents.length})
+              Barcha signallar reyestri ({filteredIncidents.length})
             </h2>
           </div>
 
@@ -971,10 +921,7 @@ export default function AdminDashboardPage() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t(
-                  "Tuman, ID yoki muammo qidirish...",
-                  "Поиск по району, ID или проблеме..."
-                )}
+                placeholder="Tuman, ID yoki muammo qidirish..."
                 className="w-full sm:w-64 rounded-lg border border-[#1F2937] bg-[#0B0F19] pl-8 pr-3 py-1.5 text-xs text-white placeholder:text-gray-600 focus:border-[#3B82F6] focus:outline-none"
               />
             </div>
@@ -986,12 +933,10 @@ export default function AdminDashboardPage() {
               }
               className="rounded-lg border border-[#1F2937] bg-[#0B0F19] px-3 py-1.5 text-xs text-gray-200 focus:border-[#3B82F6] focus:outline-none"
             >
-              <option value="Barchasi">
-                {t("Barcha statuslar", "Все статусы")}
-              </option>
+              <option value="Barchasi">Barcha statuslar</option>
               {STATUS_OPTIONS.map((st) => (
                 <option key={st} value={st}>
-                  {translateStatus(st)}
+                  {st}
                 </option>
               ))}
             </select>
@@ -1007,16 +952,14 @@ export default function AdminDashboardPage() {
             >
               {AGENCIES.map((ag) => (
                 <option key={ag} value={ag}>
-                  {ag === "Barchasi"
-                    ? t("Barcha organlar", "Все ведомства")
-                    : ag}
+                  {ag === "Barchasi" ? "Barcha organlar" : ag}
                 </option>
               ))}
             </select>
           </div>
         </div>
 
-        {/* Inline Inspector Note Modal/Bar */}
+        {/* Inline Inspector Note Editor */}
         {editingNoteId && (
           <div className="border-b border-[#3B82F6]/30 bg-[#3B82F6]/10 p-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
             <span className="font-mono text-xs font-bold text-[#93C5FD] shrink-0">
@@ -1026,10 +969,7 @@ export default function AdminDashboardPage() {
               type="text"
               value={noteDraft}
               onChange={(e) => setNoteDraft(e.target.value)}
-              placeholder={t(
-                "Inspektor javobi (masalan: Brigada chiqarildi, qopqoq o'rnatildi)",
-                "Ответ инспектора (например: Бригада выехала, люк закрыт)"
-              )}
+              placeholder="Inspektor javobi (masalan: Brigada chiqarildi, qopqoq o'rnatildi)"
               className="flex-1 rounded-lg border border-[#1F2937] bg-[#0B0F19] px-3 py-1.5 text-xs text-white focus:border-[#3B82F6] focus:outline-none"
             />
             <div className="flex items-center gap-2">
@@ -1038,20 +978,20 @@ export default function AdminDashboardPage() {
                 onClick={saveNoteEditor}
                 className="rounded-lg bg-[#10B981] px-3 py-1.5 text-xs font-bold text-[#0B0F19] hover:bg-[#059669] hover:text-white"
               >
-                {t("Saqlash", "Сохранить")}
+                Saqlash
               </button>
               <button
                 type="button"
                 onClick={() => setEditingNoteId(null)}
                 className="rounded-lg border border-[#1F2937] bg-[#0B0F19] px-3 py-1.5 text-xs text-gray-300"
               >
-                {t("Bekor", "Отмена")}
+                Bekor
               </button>
             </div>
           </div>
         )}
 
-        {/* Mobile Card View (< md) — zero horizontal overflow on 390px */}
+        {/* Mobile Card View (< md) */}
         <div className="divide-y divide-[#1F2937]/70 md:hidden">
           {filteredIncidents.map((inc) => {
             const isResolved = inc.status === "Hal qilingan";
@@ -1066,7 +1006,7 @@ export default function AdminDashboardPage() {
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="font-mono text-[10px] text-gray-400">
-                      {inc.id} • {translateCategory(inc.category)}
+                      {inc.id} • {inc.category}
                     </div>
                     <div className="mt-0.5 text-sm font-semibold text-white">
                       {inc.title}
@@ -1116,7 +1056,7 @@ export default function AdminDashboardPage() {
                               : "text-gray-400 hover:text-white"
                           }`}
                         >
-                          {translateStatus(st)}
+                          {st}
                         </button>
                       );
                     })}
@@ -1127,7 +1067,7 @@ export default function AdminDashboardPage() {
                     className="inline-flex items-center gap-1 rounded-lg border border-[#1F2937] bg-[#0B0F19] px-2.5 py-1.5 text-[11px] text-gray-300 hover:border-[#3B82F6]/50 hover:text-white"
                   >
                     <MessageSquarePlus className="h-3.5 w-3.5" />
-                    <span>{t("Izoh", "Заметка")}</span>
+                    <span>Izoh</span>
                   </button>
                 </div>
               </div>
@@ -1135,10 +1075,7 @@ export default function AdminDashboardPage() {
           })}
           {filteredIncidents.length === 0 && (
             <div className="px-4 py-10 text-center text-xs text-gray-500">
-              {t(
-                "Qidiruv natijasi bo'yicha signallar topilmadi.",
-                "По вашему запросу сигналов не найдено."
-              )}
+              Qidiruv natijasi bo&apos;yicha signallar topilmadi.
             </div>
           )}
         </div>
@@ -1148,19 +1085,11 @@ export default function AdminDashboardPage() {
           <table className="w-full text-left text-xs">
             <thead className="border-b border-[#1F2937] bg-[#0B0F19]/80 text-[11px] uppercase tracking-wider text-gray-400">
               <tr>
-                <th className="px-4 py-3">{t("ID va Signal", "ID и Сигнал")}</th>
-                <th className="px-4 py-3">
-                  {t("Tuman / Mahalla", "Район / Махалля")}
-                </th>
-                <th className="px-4 py-3">
-                  {t("Mas'ul organ", "Ведомство")}
-                </th>
-                <th className="px-4 py-3">
-                  {t("Xavf indeksi", "Индекс риска")}
-                </th>
-                <th className="px-4 py-3">
-                  {t("Status va Izoh", "Статус и Заметка")}
-                </th>
+                <th className="px-4 py-3">ID va Signal</th>
+                <th className="px-4 py-3">Tuman / Mahalla</th>
+                <th className="px-4 py-3">Mas&apos;ul organ</th>
+                <th className="px-4 py-3">Xavf indeksi</th>
+                <th className="px-4 py-3">Status va Izoh</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#1F2937]/70">
@@ -1179,7 +1108,7 @@ export default function AdminDashboardPage() {
                   >
                     <td className="px-4 py-3 max-w-sm">
                       <div className="font-mono text-[10px] text-gray-400">
-                        {inc.id} {"\u2022"} {translateCategory(inc.category)}
+                        {inc.id} {"\u2022"} {inc.category}
                       </div>
                       <div className="font-semibold text-white mt-0.5 line-clamp-1">
                         {inc.title}
@@ -1245,7 +1174,7 @@ export default function AdminDashboardPage() {
                                 {st === "Hal qilingan" && active && (
                                   <CheckCircle2 className="h-3 w-3" />
                                 )}
-                                <span>{translateStatus(st)}</span>
+                                <span>{st}</span>
                               </button>
                             );
                           })}
@@ -1255,7 +1184,7 @@ export default function AdminDashboardPage() {
                           onClick={() =>
                             openNoteEditor(inc.id, inc.inspectorNote)
                           }
-                          title={t("Inspektor izohi", "Заметка инспектора")}
+                          title="Inspektor izohi"
                           className="rounded-lg border border-[#1F2937] bg-[#0B0F19] p-1.5 text-gray-400 hover:border-[#3B82F6]/50 hover:text-white transition-colors"
                         >
                           <MessageSquarePlus className="h-3.5 w-3.5" />
@@ -1271,10 +1200,7 @@ export default function AdminDashboardPage() {
                     colSpan={5}
                     className="px-4 py-10 text-center text-gray-500"
                   >
-                    {t(
-                      "Qidiruv natijasi bo'yicha signallar topilmadi.",
-                      "По вашему запросу сигналов не найдено."
-                    )}
+                    Qidiruv natijasi bo&apos;yicha signallar topilmadi.
                   </td>
                 </tr>
               )}

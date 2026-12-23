@@ -19,7 +19,6 @@ import {
 } from "lucide-react";
 import { useIncidents } from "@/context/IncidentContext";
 import { useAuth } from "@/context/AuthContext";
-import { useLanguage } from "@/context/LanguageContext";
 import { Incident, IncidentStatus } from "@/types/incident";
 
 const STEPS: IncidentStatus[] = ["Yangi", "Jarayonda", "Hal qilingan"];
@@ -34,7 +33,6 @@ function CitizenTrackerContent() {
   const searchParams = useSearchParams();
   const { incidents, mySubmittedIds } = useIncidents();
   const { user } = useAuth();
-  const { t, translateStatus, translateCategory } = useLanguage();
 
   const [lookupId, setLookupId] = useState("");
   const [trackedId, setTrackedId] = useState<string>("");
@@ -89,13 +87,10 @@ function CitizenTrackerContent() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
-            {t("Mening xabarlarim va Signal Trekingi", "Мои обращения и трекинг сигналов")}
+            Mening xabarlarim va Signal Trekingi
           </h1>
           <p className="text-xs sm:text-sm text-gray-400">
-            {t(
-              "Yuborilgan xavfsizlik signallarining ijro holatini ID raqam orqali real vaqtda kuzating",
-              "Отслеживайте статус исполнения отправленных сигналов по ID в реальном времени"
-            )}
+            Yuborilgan xavfsizlik signallarining ijro holatini ID raqam orqali real vaqtda kuzating
           </p>
         </div>
         <Link
@@ -103,7 +98,7 @@ function CitizenTrackerContent() {
           className="btn-sheen inline-flex items-center justify-center gap-2 rounded-xl bg-[#3B82F6] px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-lg shadow-[#3B82F6]/20 hover:bg-[#2563EB]"
         >
           <PlusCircle className="h-4 w-4" />
-          <span>{t("Yangi AI-xabar yuborish", "Отправить новый сигнал")}</span>
+          <span>Yangi AI-xabar yuborish</span>
         </Link>
       </div>
 
@@ -112,7 +107,7 @@ function CitizenTrackerContent() {
         <div className="flex items-center gap-2">
           <Search className="h-4 w-4 text-[#3B82F6]" />
           <h2 className="text-sm font-semibold text-white">
-            {t("Signal ID bo'yicha statusni tekshirish", "Проверка статуса по ID сигнала")}
+            Signal ID bo&apos;yicha statusni tekshirish
           </h2>
         </div>
 
@@ -121,10 +116,7 @@ function CitizenTrackerContent() {
             type="text"
             value={lookupId}
             onChange={(e) => setLookupId(e.target.value)}
-            placeholder={t(
-              "Signal ID kiriting (masalan: BS-2026-001)",
-              "Введите ID сигнала (например: BS-2026-001)"
-            )}
+            placeholder="Signal ID kiriting (masalan: BS-2026-001)"
             className="flex-1 rounded-xl border border-[#1F2937] bg-[#0B0F19] px-4 py-2.5 font-mono text-sm text-white placeholder:text-gray-600 focus:border-[#3B82F6] focus:outline-none"
           />
           <button
@@ -132,12 +124,12 @@ function CitizenTrackerContent() {
             className="btn-sheen inline-flex items-center justify-center gap-2 rounded-xl bg-[#3B82F6] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#2563EB]"
           >
             <Search className="h-4 w-4" />
-            <span>{t("Tekshirish", "Проверить")}</span>
+            <span>Tekshirish</span>
           </button>
         </form>
 
         <div className="flex flex-wrap items-center gap-2 text-xs text-gray-400">
-          <span>{t("Tezkor tekshirish:", "Быстрая проверка:")}</span>
+          <span>Tezkor tekshirish:</span>
           {sampleIds.map((id) => (
             <button
               key={id}
@@ -153,13 +145,9 @@ function CitizenTrackerContent() {
           ))}
         </div>
 
-        {/* Tracked Result Timeline */}
         {trackedId && !trackedIncident && (
           <div className="rounded-xl border border-[#F59E0B]/30 bg-[#F59E0B]/10 p-4 text-xs text-[#FCD34D]">
-            {t(
-              `"${trackedId}" ID raqamli signal topilmadi. ID to'g'riligini tekshiring.`,
-              `Сигнал с ID "${trackedId}" не найден. Проверьте правильность номера.`
-            )}
+            &ldquo;{trackedId}&rdquo; ID raqamli signal topilmadi. ID to&apos;g&apos;riligini tekshiring.
           </div>
         )}
 
@@ -172,7 +160,7 @@ function CitizenTrackerContent() {
                     {trackedIncident.id}
                   </span>
                   <span className="rounded-md border border-[#1F2937] bg-[#111827] px-2 py-0.5 text-xs text-gray-300">
-                    {translateCategory(trackedIncident.category)}
+                    {trackedIncident.category}
                   </span>
                   <span
                     className={`rounded-md px-2 py-0.5 font-mono text-xs font-bold ${
@@ -183,7 +171,7 @@ function CitizenTrackerContent() {
                         : "bg-[#F59E0B]/15 text-[#F59E0B]"
                     }`}
                   >
-                    {t("Xavf indeksi", "Индекс риска")}: {trackedIncident.riskScore}/100
+                    Xavf indeksi: {trackedIncident.riskScore}/100
                   </span>
                 </div>
                 <h3 className="mt-2 text-base font-bold text-white">
@@ -226,14 +214,12 @@ function CitizenTrackerContent() {
                   >
                     <div className="flex items-center gap-2">
                       <Icon className="h-4 w-4 shrink-0" />
-                      <span className="text-xs font-bold truncate">
-                        {translateStatus(step)}
-                      </span>
+                      <span className="text-xs font-bold truncate">{step}</span>
                     </div>
                     <div className="mt-1 text-[10px] opacity-80">
-                      {idx === 0 && t("AI qayd etdi", "Зафиксировано AI")}
-                      {idx === 1 && t("Brigada biriktirildi", "Назначена бригада")}
-                      {idx === 2 && t("Xavf bartaraf etildi", "Угроза устранена")}
+                      {idx === 0 && "AI qayd etdi"}
+                      {idx === 1 && "Brigada biriktirildi"}
+                      {idx === 2 && "Xavf bartaraf etildi"}
                     </div>
                   </div>
                 );
@@ -244,9 +230,7 @@ function CitizenTrackerContent() {
               <div className="rounded-xl border border-[#1F2937] bg-[#111827] p-3 flex items-center gap-2">
                 <Building2 className="h-4 w-4 text-[#3B82F6] shrink-0" />
                 <div>
-                  <div className="text-[10px] text-gray-500">
-                    {t("Mas'ul organ", "Ответственная служба")}
-                  </div>
+                  <div className="text-[10px] text-gray-500">Mas&apos;ul organ</div>
                   <div className="font-semibold text-white">
                     {trackedIncident.agency}
                   </div>
@@ -255,9 +239,7 @@ function CitizenTrackerContent() {
               <div className="rounded-xl border border-[#1F2937] bg-[#111827] p-3 flex items-center gap-2">
                 <MapPin className="h-4 w-4 text-[#F59E0B] shrink-0" />
                 <div>
-                  <div className="text-[10px] text-gray-500">
-                    {t("Hudud", "Локация")}
-                  </div>
+                  <div className="text-[10px] text-gray-500">Hudud</div>
                   <div className="font-semibold text-white">
                     {trackedIncident.district}, {trackedIncident.mahalla}
                   </div>
@@ -267,7 +249,7 @@ function CitizenTrackerContent() {
                 <ThumbsUp className="h-4 w-4 text-[#10B981] shrink-0" />
                 <div>
                   <div className="text-[10px] text-gray-500">
-                    {t("Fuqarolar tasdig'i", "Подтверждения граждан")}
+                    Fuqarolar tasdig&apos;i
                   </div>
                   <div className="font-mono font-bold text-white">
                     {trackedIncident.upvotes ?? 1}
@@ -280,7 +262,7 @@ function CitizenTrackerContent() {
               <div className="rounded-xl border border-[#10B981]/35 bg-[#10B981]/10 p-3.5 text-xs text-[#A7F3D0]">
                 <div className="flex items-center gap-1.5 font-bold text-[#10B981] mb-1">
                   <MessageSquareText className="h-4 w-4" />
-                  <span>{t("Inspektor rasmiy javobi", "Официальный ответ инспектора")}</span>
+                  <span>Inspektor rasmiy javobi</span>
                 </div>
                 <p>{trackedIncident.inspectorNote}</p>
               </div>
@@ -293,25 +275,19 @@ function CitizenTrackerContent() {
       <section className="space-y-4">
         <div className="grid grid-cols-3 gap-3">
           <div className="rounded-xl border border-[#1F2937] bg-[#111827] p-4">
-            <div className="text-xs text-gray-400">
-              {t("Yuborilgan xabarlarim", "Мои отправленные")}
-            </div>
+            <div className="text-xs text-gray-400">Yuborilgan xabarlarim</div>
             <div className="mt-1 font-mono text-2xl font-bold text-white">
               {myStats.total}
             </div>
           </div>
           <div className="rounded-xl border border-[#1F2937] bg-[#111827] p-4">
-            <div className="text-xs text-gray-400">
-              {t("Hal qilinganlari", "Решено")}
-            </div>
+            <div className="text-xs text-gray-400">Hal qilinganlari</div>
             <div className="mt-1 font-mono text-2xl font-bold text-[#10B981]">
               {myStats.resolved}
             </div>
           </div>
           <div className="rounded-xl border border-[#1F2937] bg-[#111827] p-4">
-            <div className="text-xs text-gray-400">
-              {t("Jami tasdiqlar", "Подтверждений")}
-            </div>
+            <div className="text-xs text-gray-400">Jami tasdiqlar</div>
             <div className="mt-1 font-mono text-2xl font-bold text-[#3B82F6]">
               {myStats.upvotes}
             </div>
@@ -323,7 +299,7 @@ function CitizenTrackerContent() {
             <div className="flex items-center gap-2">
               <ClipboardList className="h-4 w-4 text-[#3B82F6]" />
               <h2 className="text-sm font-semibold text-white">
-                {t("Siz yuborgan signallar tarixi", "История ваших сигналов")}
+                Siz yuborgan signallar tarixi
               </h2>
             </div>
             <span className="rounded-md bg-[#0B0F19] px-2 py-0.5 font-mono text-xs text-gray-400 border border-[#1F2937]">
@@ -337,23 +313,17 @@ function CitizenTrackerContent() {
                 <ShieldCheck className="h-6 w-6" />
               </div>
               <p className="mt-3 text-sm font-medium text-gray-300">
-                {t(
-                  "Hozircha siz yuborgan signallar yo'q",
-                  "Вы ещё не отправляли сигналы с этого устройства"
-                )}
+                Hozircha siz yuborgan signallar yo&apos;q
               </p>
               <p className="mt-1 max-w-sm text-xs text-gray-500">
-                {t(
-                  "3 soniyali AI-xabar orqali muammo yuboring — u avtomatik shu ro'yxatda paydo bo'ladi.",
-                  "Отправьте сигнал через 3-секундный AI-отчёт — он автоматически появится в этом списке."
-                )}
+                3 soniyali AI-xabar orqali muammo yuboring — u avtomatik shu ro&apos;yxatda paydo bo&apos;ladi.
               </p>
               <Link
                 href="/report"
                 className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#3B82F6] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2563EB]"
               >
                 <PlusCircle className="h-4 w-4" />
-                <span>{t("Birinchi xabarni yuborish", "Отправить первый сигнал")}</span>
+                <span>Birinchi xabarni yuborish</span>
               </Link>
             </div>
           ) : (
@@ -387,7 +357,7 @@ function CitizenTrackerContent() {
                           : "bg-[#3B82F6]/15 text-[#93C5FD]"
                       }`}
                     >
-                      {translateStatus(inc.status)}
+                      {inc.status}
                     </span>
                     <button
                       type="button"
@@ -398,7 +368,7 @@ function CitizenTrackerContent() {
                       }}
                       className="rounded-lg border border-[#1F2937] bg-[#0B0F19] px-3 py-1 text-xs font-medium text-gray-300 hover:border-[#3B82F6]/50 hover:text-white"
                     >
-                      {t("Batafsil", "Подробнее")}
+                      Batafsil
                     </button>
                   </div>
                 </div>

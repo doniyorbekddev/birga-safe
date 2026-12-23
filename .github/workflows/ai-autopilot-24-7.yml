@@ -1,0 +1,17 @@
+name: AI Avtopilot 24/7 Risk Generator
+
+on:
+  schedule:
+    # Har 30 daqiqada 24/7 avtomatik yangi prediktiv risk yaratib xaritaga yuklaydi
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+jobs:
+  trigger-ai-autopilot:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Birga Safe 24/7 AI Autopilot
+        run: |
+          curl --fail --silent --show-error --max-time 30 \
+            "https://birga-safe.vercel.app/api/ai-autopilot" | head -c 500
+          echo ""

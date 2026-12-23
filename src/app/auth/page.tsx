@@ -17,7 +17,6 @@ import {
   KeyRound,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { useLanguage } from "@/context/LanguageContext";
 
 function GoogleIcon() {
   return (
@@ -52,7 +51,6 @@ export default function AuthPage() {
     signInInspector,
     signInDemoInspector,
   } = useAuth();
-  const { t } = useLanguage();
 
   const [mode, setMode] = useState<"signin" | "signup" | "inspector">("signin");
   const [name, setName] = useState("");
@@ -81,7 +79,7 @@ export default function AuthPage() {
           : await signInManual(email, password);
 
       if (!res.ok) {
-        setError(res.error || t("Kirishda xatolik yuz berdi.", "Ошибка входа."));
+        setError(res.error || "Kirishda xatolik yuz berdi.");
         return;
       }
       router.push("/");
@@ -98,10 +96,7 @@ export default function AuthPage() {
     try {
       const res = await signInInspector(inspectorEmail, inspectorCode);
       if (!res.ok) {
-        setError(
-          res.error ||
-            t("Inspektor kirishida xatolik.", "Ошибка входа инспектора.")
-        );
+        setError(res.error || "Inspektor kirishida xatolik.");
         return;
       }
       router.push("/admin");
@@ -118,10 +113,7 @@ export default function AuthPage() {
       const targetEmail = googleEmail.trim() || "xalq.vakili@gmail.com";
       const res = await signInWithGoogle(targetEmail, googleName.trim());
       if (!res.ok) {
-        setError(
-          res.error ||
-            t("Google orqali kirishda xatolik.", "Ошибка входа через Google.")
-        );
+        setError(res.error || "Google orqali kirishda xatolik.");
         return;
       }
       router.push("/");
@@ -139,13 +131,10 @@ export default function AuthPage() {
             <ShieldAlert className="h-6 w-6" />
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-white">
-            {t("Birga Safe hisobiga kirish", "Вход в аккаунт Birga Safe")}
+            Birga Safe hisobiga kirish
           </h1>
           <p className="text-xs sm:text-sm text-gray-400">
-            {t(
-              "Toshkent AI Situatsion Markazi tizimidan to'liq foydalanish uchun tizimga kiring",
-              "Войдите, чтобы отслеживать обращения или управлять сигналами инспектора"
-            )}
+            Toshkent AI Situatsion Markazi tizimidan to&apos;liq foydalanish uchun tizimga kiring
           </p>
         </div>
 
@@ -155,8 +144,7 @@ export default function AuthPage() {
             <div className="flex items-center gap-2 text-[#10B981] min-w-0">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
               <span className="truncate">
-                {t("Faol hisob:", "Активный вход:")}{" "}
-                <strong>{user.name}</strong> ({user.role})
+                Faol hisob: <strong>{user.name}</strong> ({user.role})
               </span>
             </div>
             <button
@@ -166,9 +154,7 @@ export default function AuthPage() {
               }
               className="inline-flex shrink-0 items-center gap-1 font-semibold text-white hover:underline"
             >
-              {user.role === "Inspektor"
-                ? t("Dashboard", "Панель")
-                : t("Xarita", "Карта")}{" "}
+              {user.role === "Inspektor" ? "Dashboard" : "Xarita"}{" "}
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
@@ -191,7 +177,7 @@ export default function AuthPage() {
               }`}
             >
               <LogIn className="h-3.5 w-3.5 shrink-0" />
-              <span>{t("Kirish", "Вход")}</span>
+              <span>Kirish</span>
             </button>
             <button
               type="button"
@@ -206,7 +192,7 @@ export default function AuthPage() {
               }`}
             >
               <UserPlus className="h-3.5 w-3.5 shrink-0" />
-              <span>{t("Ro'yxatdan", "Регистр.")}</span>
+              <span>Ro&apos;yxatdan</span>
             </button>
             <button
               type="button"
@@ -221,17 +207,14 @@ export default function AuthPage() {
               }`}
             >
               <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-              <span>{t("Inspektor", "Инспектор")}</span>
+              <span>Inspektor</span>
             </button>
           </div>
 
           {mode === "inspector" ? (
             <form onSubmit={handleInspectorSubmit} className="space-y-3.5">
               <div className="rounded-xl border border-[#3B82F6]/30 bg-[#3B82F6]/10 p-3 text-xs text-[#93C5FD]">
-                {t(
-                  "Inspektor Dashboard faqat vakolatli xodimlar uchun himoyalangan. Demo tekshiruv kodi:",
-                  "Панель инспектора защищена доступом по роли. Демо-код для проверки:"
-                )}{" "}
+                Inspektor Dashboard faqat vakolatli xodimlar uchun himoyalangan. Demo tekshiruv kodi:{" "}
                 <code className="rounded bg-[#0B0F19] px-1.5 py-0.5 font-mono font-bold text-white">
                   BIRGA2026
                 </code>
@@ -239,7 +222,7 @@ export default function AuthPage() {
 
               <div>
                 <label className="mb-1 block text-xs font-medium text-gray-400">
-                  {t("Xizmat email manzili", "Служебный email")}
+                  Xizmat email manzili
                 </label>
                 <div className="relative">
                   <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
@@ -256,7 +239,7 @@ export default function AuthPage() {
 
               <div>
                 <label className="mb-1 block text-xs font-medium text-gray-400">
-                  {t("Inspektor kirish kodi", "Код доступа инспектора")}
+                  Inspektor kirish kodi
                 </label>
                 <div className="relative">
                   <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
@@ -283,9 +266,7 @@ export default function AuthPage() {
                 className="btn-sheen w-full flex items-center justify-center gap-2 rounded-xl bg-[#3B82F6] py-2.5 text-sm font-semibold text-white shadow-lg shadow-[#3B82F6]/20 hover:bg-[#2563EB] disabled:opacity-60"
               >
                 <ShieldCheck className="h-4 w-4" />
-                <span>
-                  {t("Inspektor sifatida kirish", "Войти как инспектор")}
-                </span>
+                <span>Inspektor sifatida kirish</span>
               </button>
 
               <button
@@ -296,15 +277,11 @@ export default function AuthPage() {
                 }}
                 className="w-full rounded-xl border border-[#1F2937] bg-[#0B0F19] py-2.5 text-xs font-semibold text-gray-300 hover:border-[#3B82F6]/50 hover:text-white transition-colors"
               >
-                {t(
-                  "1-bosishda Demo Inspektor kirishi",
-                  "Быстрый вход как Демо-инспектор"
-                )}
+                1-bosishda Demo Inspektor kirishi
               </button>
             </form>
           ) : (
             <>
-              {/* Google Sign-In Section (Role: Xalq) */}
               {!showGoogleModal ? (
                 <button
                   type="button"
@@ -316,12 +293,10 @@ export default function AuthPage() {
                 >
                   <span className="flex items-center gap-2.5">
                     <GoogleIcon />
-                    <span>
-                      {t("Google orqali kirish", "Войти через Google")}
-                    </span>
+                    <span>Google orqali kirish</span>
                   </span>
                   <span className="rounded-md border border-[#10B981]/40 bg-[#10B981]/15 px-2 py-0.5 text-[11px] font-bold text-[#10B981]">
-                    {t("Rol: Xalq", "Роль: Xalq")}
+                    Rol: Xalq
                   </span>
                 </button>
               ) : (
@@ -332,22 +307,17 @@ export default function AuthPage() {
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2 text-xs font-semibold text-white">
                       <GoogleIcon />
-                      <span>
-                        {t(
-                          "Google hisobingizni kiriting",
-                          "Введите ваш Google аккаунт"
-                        )}
-                      </span>
+                      <span>Google hisobingizni kiriting</span>
                     </div>
                     <span className="rounded-md bg-[#10B981]/15 px-2 py-0.5 text-[10px] font-bold text-[#10B981]">
-                      {t("Avto-rol: Xalq", "Авто-роль: Xalq")}
+                      Avto-rol: Xalq
                     </span>
                   </div>
                   <input
                     type="text"
                     value={googleName}
                     onChange={(e) => setGoogleName(e.target.value)}
-                    placeholder={t("Ismingiz (ixtiyoriy)", "Ваше имя (необязательно)")}
+                    placeholder="Ismingiz (ixtiyoriy)"
                     className="w-full rounded-lg border border-[#1F2937] bg-[#111827] px-3 py-2 text-xs text-white placeholder:text-gray-500 focus:border-[#10B981] focus:outline-none"
                   />
                   <input
@@ -364,36 +334,31 @@ export default function AuthPage() {
                       disabled={isLoading}
                       className="flex-1 rounded-lg bg-[#10B981] py-2 text-xs font-bold text-[#0B0F19] hover:bg-[#059669] hover:text-white transition-colors"
                     >
-                      {t(
-                        "Google orqali tasdiqlash (Xalq)",
-                        "Подтвердить через Google (Xalq)"
-                      )}
+                      Google orqali tasdiqlash (Xalq)
                     </button>
                     <button
                       type="button"
                       onClick={() => setShowGoogleModal(false)}
                       className="rounded-lg border border-[#1F2937] px-3 py-2 text-xs text-gray-400 hover:text-white"
                     >
-                      {t("Bekor", "Отмена")}
+                      Bekor
                     </button>
                   </div>
                 </form>
               )}
 
-              {/* Divider */}
               <div className="relative flex items-center justify-center">
                 <div className="w-full border-t border-[#1F2937]" />
                 <span className="absolute bg-[#111827] px-3 text-[11px] text-gray-500">
-                  {t("yoki email orqali (Rol: Fuqaro)", "или по email (Роль: Fuqaro)")}
+                  yoki email orqali (Rol: Fuqaro)
                 </span>
               </div>
 
-              {/* Manual Sign In / Sign Up Form (Role: Fuqaro) */}
               <form onSubmit={handleManualSubmit} className="space-y-3.5">
                 {mode === "signup" && (
                   <div>
                     <label className="mb-1 block text-xs font-medium text-gray-400">
-                      {t("Ism va familiya", "Имя и фамилия")}
+                      Ism va familiya
                     </label>
                     <div className="relative">
                       <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
@@ -402,10 +367,7 @@ export default function AuthPage() {
                         required
                         value={name}
                         onChange={(e) => setName(e.target.value)}
-                        placeholder={t(
-                          "Masalan: Azizbek Karimov",
-                          "Например: Азизбек Каримов"
-                        )}
+                        placeholder="Masalan: Azizbek Karimov"
                         className="w-full rounded-xl border border-[#1F2937] bg-[#0B0F19] pl-9 pr-3 py-2.5 text-sm text-white placeholder:text-gray-600 focus:border-[#3B82F6] focus:outline-none"
                       />
                     </div>
@@ -414,7 +376,7 @@ export default function AuthPage() {
 
                 <div>
                   <label className="mb-1 block text-xs font-medium text-gray-400">
-                    {t("Email manzil", "Электронная почта")}
+                    Email manzil
                   </label>
                   <div className="relative">
                     <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
@@ -431,7 +393,7 @@ export default function AuthPage() {
 
                 <div>
                   <label className="mb-1 block text-xs font-medium text-gray-400">
-                    {t("Parol", "Пароль")}
+                    Parol
                   </label>
                   <div className="relative">
                     <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500" />
@@ -440,7 +402,7 @@ export default function AuthPage() {
                       required
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder={t("Kamida 6 ta belgi", "Минимум 6 символов")}
+                      placeholder="Kamida 6 ta belgi"
                       className="w-full rounded-xl border border-[#1F2937] bg-[#0B0F19] pl-9 pr-3 py-2.5 text-sm text-white placeholder:text-gray-600 focus:border-[#3B82F6] focus:outline-none"
                     />
                   </div>
@@ -460,19 +422,12 @@ export default function AuthPage() {
                   {mode === "signup" ? (
                     <>
                       <UserPlus className="h-4 w-4" />
-                      <span>
-                        {t(
-                          "Ro'yxatdan o'tish (Rol: Fuqaro)",
-                          "Зарегистрироваться (Роль: Fuqaro)"
-                        )}
-                      </span>
+                      <span>Ro&apos;yxatdan o&apos;tish (Rol: Fuqaro)</span>
                     </>
                   ) : (
                     <>
                       <LogIn className="h-4 w-4" />
-                      <span>
-                        {t("Kirish (Rol: Fuqaro)", "Войти (Роль: Fuqaro)")}
-                      </span>
+                      <span>Kirish (Rol: Fuqaro)</span>
                     </>
                   )}
                 </button>
@@ -487,18 +442,14 @@ export default function AuthPage() {
                 <Users className="h-3 w-3 shrink-0" />
                 <span>Xalq</span>
               </div>
-              <p className="mt-0.5 text-gray-400 leading-tight">
-                {t("Google orqali", "Через Google")}
-              </p>
+              <p className="mt-0.5 text-gray-400 leading-tight">Google orqali</p>
             </div>
             <div className="rounded-lg border border-[#F59E0B]/25 bg-[#F59E0B]/5 p-2">
               <div className="flex items-center gap-1 font-bold text-[#F59E0B]">
                 <BadgeCheck className="h-3 w-3 shrink-0" />
                 <span>Fuqaro</span>
               </div>
-              <p className="mt-0.5 text-gray-400 leading-tight">
-                {t("Email + parol", "Email + пароль")}
-              </p>
+              <p className="mt-0.5 text-gray-400 leading-tight">Email + parol</p>
             </div>
             <div className="rounded-lg border border-[#3B82F6]/25 bg-[#3B82F6]/5 p-2">
               <div className="flex items-center gap-1 font-bold text-[#3B82F6]">
@@ -506,7 +457,7 @@ export default function AuthPage() {
                 <span>Inspektor</span>
               </div>
               <p className="mt-0.5 text-gray-400 leading-tight">
-                {t("Dashboard nazorati", "Доступ к панели")}
+                Dashboard nazorati
               </p>
             </div>
           </div>
