@@ -1,15 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { MapContainer, TileLayer, Marker, useMap } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, Circle, useMap } from "react-leaflet";
 import L from "leaflet";
 import { Incident } from "@/types/incident";
 import { TASHKENT_CENTER } from "@/data/districts";
+
+export type MapDisplayMode = "both" | "markers" | "heatmap";
 
 interface TashkentMapProps {
   incidents: Incident[];
   selectedId: string | null;
   onSelect: (incident: Incident) => void;
+  mapMode?: MapDisplayMode;
 }
 
 function getMarkerColor(incident: Incident): string {
@@ -20,7 +23,8 @@ function getMarkerColor(incident: Incident): string {
 
 function createRiskIcon(incident: Incident, isSelected: boolean): L.DivIcon {
   const color = getMarkerColor(incident);
-  const isCritical = incident.status !== "Hal qilingan" && incident.riskScore >= 80;
+  const isCritical =
+    incident.status !== "Hal qilingan" && incident.riskScore >= 80;
   const size = isSelected ? 22 : 16;
 
   return L.divIcon({
@@ -56,7 +60,7 @@ function FlyToSelected({ incident }: { incident: Incident | null }) {
   useEffect(() => {
     if (incident) {
       map.flyTo([incident.lat, incident.lng], Math.max(map.getZoom(), 13), {
-        duration: 0.7,
+        duration: 0.65,
       });
     }
   }, [incident, map]);
@@ -68,11 +72,14 @@ export default function TashkentMap({
   incidents,
   selectedId,
   onSelect,
+  mapMode = "both",
 }: TashkentMapProps) {
   const [mapKey, setMapKey] = useState<string | null>(null);
 
   useEffect(() => {
-    setMapKey(`tashkent-map-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    setMapKey(
+      `tashkent-map-${Date.now()}-${Math.random().toString(36).slice(2)}`
+    );
     return () => {
       setMapKey(null);
     };
@@ -84,6 +91,11 @@ export default function TashkentMap({
   if (!mapKey) {
     return <div className="h-full w-full bg-[#0B0F19]" />;
   }
+
+  const showHeatmap = mapMode === "heatmap" || mapMode === "both";
+  const showMarkers = mapMode === "markers" || mapMode === "both";
+
+  const activeIncidents = incidents.filter((i) => i.status !== "Hal qilingan");
 
   return (
     <MapContainer
@@ -99,16 +111,52 @@ export default function TashkentMap({
         maxZoom={19}
       />
       <FlyToSelected incident={selectedIncident} />
-      {incidents.map((incident) => (
-        <Marker
-          key={incident.id}
-          position={[incident.lat, incident.lng]}
-          icon={createRiskIcon(incident, incident.id === selectedId)}
-          eventHandlers={{
-            click: () => onSelect(incident),
-          }}
-        />
-      ))}
+
+      {/* Predictive Risk Heatmap Layers */}
+      {showHeatmap &&
+        activeIncidents.map((incident) => {
+          const isHigh = incident.riskScore >= 80;
+          const baseColor = isHigh ? "#EF4444" : "#F59E0B";
+          const outerRadius = isHigh
+            ? 520 + (incident.riskScore - 80) * 16
+            : 360 + incident.riskScore * 2;
+          const innerRadius = Math.round(outerRadius * 0.45);
+          return (
+            <div key={`heat-${incident.id}`}>
+              <Circle
+                center={[incident.lat, incident.lng]}
+                radius={outerRadius}
+                pathOptions={{
+                  color: "transparent",
+                  fillColor: baseColor,
+                  fillOpacity: mapMode === "heatmap" ? 0.22 : 0.12,
+                }}
+              />
+              <Circle
+                center={[incident.lat, incident.lng]}
+                radius={innerRadius}
+                pathOptions={{
+                  color: "transparent",
+                  fillColor: baseColor,
+                  fillOpacity: mapMode === "heatmap" ? 0.36 : 0.2,
+                }}
+              />
+            </div>
+          );
+        })}
+
+      {/* Incident Markers */}
+      {showMarkers &&
+        incidents.map((incident) => (
+          <Marker
+            key={incident.id}
+            position={[incident.lat, incident.lng]}
+            icon={createRiskIcon(incident, incident.id === selectedId)}
+            eventHandlers={{
+              click: () => onSelect(incident),
+            }}
+          />
+        ))}
     </MapContainer>
   );
 }

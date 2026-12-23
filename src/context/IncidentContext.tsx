@@ -16,9 +16,12 @@ import {
   RiskLevelText,
 } from "@/types/incident";
 import { INITIAL_INCIDENTS } from "@/data/initialIncidents";
-import { supabase } from "@/lib/supabase";
+import { supabase, supabaseConfigIssue, SupabaseConfigIssue } from "@/lib/supabase";
 
 const STORAGE_KEY = "birga_safe_incidents_v1";
+const MY_REPORTS_KEY = "birga_safe_my_reports_v1";
+const UPVOTED_KEY = "birga_safe_upvoted_v1";
+const BROADCAST_CHANNEL_NAME = "birga-safe-incidents-sync";
 
 interface SupabaseIncidentRow {
   id: string;
@@ -95,6 +98,7 @@ function mapRowToIncident(row: SupabaseIncidentRow): Incident {
     imageUrl: row.image_url ?? null,
     aiConfidence: 95,
     reporter: "Fuqaro (AI-xabar)",
+    upvotes: 1,
   };
 }
 
@@ -132,13 +136,40 @@ function readLocalIncidents(): Incident[] | null {
   return null;
 }
 
+function readStringArray(key: string): string[] {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeStringArray(key: string, values: string[]) {
+  try {
+    localStorage.setItem(key, JSON.stringify(values));
+  } catch {
+    // ignore
+  }
+}
+
+export type RealtimeStatus = "live" | "local";
+
 interface IncidentContextValue {
   incidents: Incident[];
   isLoaded: boolean;
   realtimeMode: "supabase" | "local";
+  realtimeStatus: RealtimeStatus;
+  configIssue: SupabaseConfigIssue;
+  mySubmittedIds: string[];
+  upvotedIds: string[];
   addIncident: (incident: Omit<Incident, "id" | "createdAt">) => Incident;
   updateIncidentStatus: (id: string, status: IncidentStatus) => void;
   updateStatus: (id: string, status: IncidentStatus) => void;
+  updateIncidentNote: (id: string, note: string) => void;
+  toggleUpvote: (id: string) => void;
   resetDemoData: () => void;
 }
 
@@ -150,17 +181,48 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
   const [incidents, setIncidents] = useState<Incident[]>(INITIAL_INCIDENTS);
   const incidentsRef = useRef<Incident[]>(INITIAL_INCIDENTS);
   const [isLoaded, setIsLoaded] = useState(false);
-  const [realtimeMode, setRealtimeMode] = useState<"supabase" | "local">(
-    "local"
-  );
+  const [realtimeMode, setRealtimeMode] = useState<"supabase" | "local">("local");
+  const [realtimeStatus, setRealtimeStatus] = useState<RealtimeStatus>("local");
+  const [mySubmittedIds, setMySubmittedIds] = useState<string[]>([]);
+  const [upvotedIds, setUpvotedIds] = useState<string[]>([]);
+  const channelRef = useRef<BroadcastChannel | null>(null);
 
   useEffect(() => {
     incidentsRef.current = incidents;
   }, [incidents]);
 
+  const broadcastIncidents = useCallback((next: Incident[]) => {
+    try {
+      channelRef.current?.postMessage({ type: "sync", incidents: next });
+    } catch {
+      // ignore
+    }
+  }, []);
+
   useEffect(() => {
     let isMounted = true;
     const client = supabase;
+
+    setMySubmittedIds(readStringArray(MY_REPORTS_KEY));
+    setUpvotedIds(readStringArray(UPVOTED_KEY));
+
+    if (typeof BroadcastChannel !== "undefined") {
+      try {
+        const bc = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
+        channelRef.current = bc;
+        bc.onmessage = (event) => {
+          if (
+            isMounted &&
+            event.data?.type === "sync" &&
+            Array.isArray(event.data.incidents)
+          ) {
+            setIncidents(event.data.incidents as Incident[]);
+          }
+        };
+      } catch {
+        // ignore if unsupported
+      }
+    }
 
     async function loadInitialData() {
       if (!client) {
@@ -168,6 +230,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
         if (isMounted) {
           if (localData) setIncidents(localData);
           setRealtimeMode("local");
+          setRealtimeStatus("local");
           setIsLoaded(true);
         }
         return;
@@ -196,8 +259,8 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
             );
             setIncidents([...remoteIncidents, ...remainingDemo]);
           } else {
-            // If Supabase table is empty, show initial demo incidents
-            setIncidents(INITIAL_INCIDENTS);
+            const localData = readLocalIncidents();
+            setIncidents(localData || INITIAL_INCIDENTS);
           }
           setRealtimeMode("supabase");
           setIsLoaded(true);
@@ -211,6 +274,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
         if (isMounted) {
           if (localData) setIncidents(localData);
           setRealtimeMode("local");
+          setRealtimeStatus("local");
           setIsLoaded(true);
         }
       }
@@ -218,7 +282,6 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
 
     loadInitialData();
 
-    // Auto-sync across browser tabs when localStorage changes
     const handleStorageSync = (e: StorageEvent) => {
       if (e.key === STORAGE_KEY && e.newValue) {
         try {
@@ -233,7 +296,6 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
     };
     window.addEventListener("storage", handleStorageSync);
 
-    // Auto-refresh when returning to the tab or regaining internet
     const handleVisibilityOrOnline = () => {
       if (document.visibilityState === "visible" && client) {
         loadInitialData();
@@ -248,6 +310,8 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
         window.removeEventListener("storage", handleStorageSync);
         document.removeEventListener("visibilitychange", handleVisibilityOrOnline);
         window.removeEventListener("online", handleVisibilityOrOnline);
+        channelRef.current?.close();
+        channelRef.current = null;
       };
     }
 
@@ -284,7 +348,16 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
           if (!isMounted || !payload.new) return;
           const updated = mapRowToIncident(payload.new as SupabaseIncidentRow);
           setIncidents((prev) =>
-            prev.map((item) => (item.id === updated.id ? updated : item))
+            prev.map((item) =>
+              item.id === updated.id
+                ? {
+                    ...item,
+                    ...updated,
+                    inspectorNote: item.inspectorNote,
+                    upvotes: item.upvotes,
+                  }
+                : item
+            )
           );
         }
       )
@@ -302,7 +375,10 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
           setIncidents((prev) => prev.filter((item) => item.id !== deletedId));
         }
       )
-      .subscribe();
+      .subscribe((status) => {
+        if (!isMounted) return;
+        setRealtimeStatus(status === "SUBSCRIBED" ? "live" : "local");
+      });
 
     return () => {
       isMounted = false;
@@ -310,10 +386,11 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
       document.removeEventListener("visibilitychange", handleVisibilityOrOnline);
       window.removeEventListener("online", handleVisibilityOrOnline);
       client.removeChannel(channel);
+      channelRef.current?.close();
+      channelRef.current = null;
     };
   }, []);
 
-  // Persist to localStorage as seamless offline/fallback cache
   useEffect(() => {
     if (!isLoaded) return;
     try {
@@ -333,10 +410,20 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
         ...newIncidentData,
         id: `BS-2026-${uniqueSuffix}`,
         createdAt: new Date().toISOString(),
+        upvotes: newIncidentData.upvotes ?? 1,
       };
 
-      // Optimistic UI update
-      setIncidents((prev) => [newIncident, ...prev]);
+      setIncidents((prev) => {
+        const next = [newIncident, ...prev];
+        broadcastIncidents(next);
+        return next;
+      });
+
+      setMySubmittedIds((prev) => {
+        const next = [newIncident.id, ...prev.filter((id) => id !== newIncident.id)];
+        writeStringArray(MY_REPORTS_KEY, next);
+        return next;
+      });
 
       if (supabase) {
         supabase
@@ -354,23 +441,28 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
 
       return newIncident;
     },
-    []
+    [broadcastIncidents]
   );
 
   const updateIncidentStatus = useCallback(
     (id: string, status: IncidentStatus) => {
       const normalized = normalizeStatus(status);
       const existing = incidentsRef.current.find((item) => item.id === id);
+      const resolvedAt =
+        normalized === "Hal qilingan" ? new Date().toISOString() : null;
       const updatedIncident = existing
-        ? { ...existing, status: normalized }
+        ? { ...existing, status: normalized, resolvedAt }
         : undefined;
 
-      // Optimistic UI update
-      setIncidents((prev) =>
-        prev.map((item) =>
-          item.id === id ? { ...item, status: normalized } : item
-        )
-      );
+      setIncidents((prev) => {
+        const next = prev.map((item) =>
+          item.id === id
+            ? { ...item, status: normalized, resolvedAt }
+            : item
+        );
+        broadcastIncidents(next);
+        return next;
+      });
 
       if (supabase) {
         const query = updatedIncident
@@ -392,17 +484,60 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
         });
       }
     },
-    []
+    [broadcastIncidents]
+  );
+
+  const updateIncidentNote = useCallback(
+    (id: string, note: string) => {
+      const trimmed = note.trim();
+      setIncidents((prev) => {
+        const next = prev.map((item) =>
+          item.id === id ? { ...item, inspectorNote: trimmed } : item
+        );
+        broadcastIncidents(next);
+        return next;
+      });
+    },
+    [broadcastIncidents]
+  );
+
+  const toggleUpvote = useCallback(
+    (id: string) => {
+      setUpvotedIds((prevIds) => {
+        const already = prevIds.includes(id);
+        const nextIds = already
+          ? prevIds.filter((item) => item !== id)
+          : [...prevIds, id];
+        writeStringArray(UPVOTED_KEY, nextIds);
+
+        setIncidents((prevInc) => {
+          const nextInc = prevInc.map((inc) => {
+            if (inc.id !== id) return inc;
+            const current = inc.upvotes ?? 1;
+            return {
+              ...inc,
+              upvotes: Math.max(1, current + (already ? -1 : 1)),
+            };
+          });
+          broadcastIncidents(nextInc);
+          return nextInc;
+        });
+
+        return nextIds;
+      });
+    },
+    [broadcastIncidents]
   );
 
   const resetDemoData = useCallback(() => {
     setIncidents(INITIAL_INCIDENTS);
+    broadcastIncidents(INITIAL_INCIDENTS);
     try {
       localStorage.removeItem(STORAGE_KEY);
     } catch {
       // ignore
     }
-  }, []);
+  }, [broadcastIncidents]);
 
   return (
     <IncidentContext.Provider
@@ -410,9 +545,15 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
         incidents,
         isLoaded,
         realtimeMode,
+        realtimeStatus,
+        configIssue: supabaseConfigIssue,
+        mySubmittedIds,
+        upvotedIds,
         addIncident,
         updateIncidentStatus,
         updateStatus: updateIncidentStatus,
+        updateIncidentNote,
+        toggleUpvote,
         resetDemoData,
       }}
     >

@@ -3,13 +3,29 @@ import "leaflet/dist/leaflet.css";
 import "./globals.css";
 import { IncidentProvider } from "@/context/IncidentContext";
 import { AuthProvider } from "@/context/AuthContext";
+import { LanguageProvider } from "@/context/LanguageContext";
 import { Navbar } from "@/components/Navbar";
+import { Footer } from "@/components/Footer";
 import { PageTransition } from "@/components/PageTransition";
 
 export const metadata: Metadata = {
   title: "Birga Safe — AI Situatsion Markaz | Toshkent",
   description:
-    "Toshkent shahri va mahallalari uchun prediktiv xavfsizlik va tezkor AI-xabarlar yagona situatsion markazi.",
+    "Toshkent shahri va mahallalari uchun prediktiv xavfsizlik, issiqlik xaritasi va 3 soniyali AI-xabarlar yagona situatsion markazi.",
+  keywords: [
+    "Birga Safe",
+    "Toshkent",
+    "AI Situatsion Markaz",
+    "xavfsizlik xaritasi",
+    "prediktiv monitoring",
+  ],
+  openGraph: {
+    title: "Birga Safe — AI Situatsion Markaz | Toshkent",
+    description:
+      "Toshkent shahri bo'ylab real vaqt rejimidagi AI xavfsizlik monitoringi va tezkor xabarlar tizimi.",
+    type: "website",
+    locale: "uz_UZ",
+  },
 };
 
 export default function RootLayout({
@@ -32,16 +48,19 @@ export default function RootLayout({
           />
         </div>
 
-        <AuthProvider>
-          <IncidentProvider>
-            <div className="flex min-h-screen flex-col">
-              <Navbar />
-              <main className="flex-1">
-                <PageTransition>{children}</PageTransition>
-              </main>
-            </div>
-          </IncidentProvider>
-        </AuthProvider>
+        <LanguageProvider>
+          <AuthProvider>
+            <IncidentProvider>
+              <div className="flex min-h-screen flex-col">
+                <Navbar />
+                <main className="flex-1">
+                  <PageTransition>{children}</PageTransition>
+                </main>
+                <Footer />
+              </div>
+            </IncidentProvider>
+          </AuthProvider>
+        </LanguageProvider>
       </body>
     </html>
   );

@@ -33,6 +33,10 @@ export interface Incident {
   imageUrl?: string | null;
   aiConfidence: number;
   reporter: string;
+  reporterEmail?: string;
+  upvotes?: number;
+  inspectorNote?: string;
+  resolvedAt?: string | null;
 }
 
 export interface AIAnalysisResult {

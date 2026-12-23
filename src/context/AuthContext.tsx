@@ -9,8 +9,8 @@ import React, {
 } from "react";
 import { supabase } from "@/lib/supabase";
 
-export type UserRole = "Halq" | "Fuqaro";
-export type AuthProviderType = "google" | "manual";
+export type UserRole = "Xalq" | "Fuqaro" | "Inspektor";
+export type AuthProviderType = "google" | "manual" | "inspector";
 
 export interface AuthUser {
   id: string;
@@ -34,9 +34,24 @@ interface StoredManualAccount {
 const SESSION_KEY = "birga_safe_auth_session_v1";
 const ACCOUNTS_KEY = "birga_safe_manual_accounts_v1";
 
+const DEFAULT_INSPECTOR_CODES = new Set([
+  (process.env.NEXT_PUBLIC_INSPECTOR_CODE || "").trim().toUpperCase(),
+  "BIRGA2026",
+  "INSPEKTOR2026",
+  "1022026",
+]);
+
+function normalizeRole(raw: unknown): UserRole {
+  if (raw === "Inspektor") return "Inspektor";
+  if (raw === "Fuqaro") return "Fuqaro";
+  // Migrate legacy "Halq" spelling to "Xalq"
+  return "Xalq";
+}
+
 interface AuthContextValue {
   user: AuthUser | null;
   isAuthLoaded: boolean;
+  isInspector: boolean;
   signInWithGoogle: (
     gmailInput?: string,
     displayName?: string
@@ -50,6 +65,12 @@ interface AuthContextValue {
     email: string,
     password: string
   ) => Promise<{ ok: boolean; error?: string }>;
+  signInInspector: (
+    email: string,
+    accessCode: string,
+    displayName?: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  signInDemoInspector: () => void;
   signOut: () => Promise<void>;
 }
 
@@ -78,52 +99,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isAuthLoaded, setIsAuthLoaded] = useState(false);
 
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(SESSION_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as AuthUser;
-        if (parsed && parsed.email && parsed.role) {
-          setUser(parsed);
-        }
-      }
-    } catch {
-      // ignore
-    } finally {
-      setIsAuthLoaded(true);
-    }
-
-    // Also listen for real Supabase Google OAuth redirect sessions if enabled
-    if (supabase) {
-      supabase.auth.getSession().then(({ data }) => {
-        const sbUser = data.session?.user;
-        if (sbUser && sbUser.email) {
-          const isGoogle = sbUser.app_metadata?.provider === "google";
-          const role: UserRole = isGoogle ? "Halq" : "Fuqaro";
-          const name =
-            (sbUser.user_metadata?.full_name as string) ||
-            (sbUser.user_metadata?.name as string) ||
-            sbUser.email.split("@")[0];
-          const sessionUser: AuthUser = {
-            id: sbUser.id,
-            name,
-            email: sbUser.email,
-            role,
-            provider: isGoogle ? "google" : "manual",
-            avatarLetter: name.charAt(0).toUpperCase() || "U",
-            createdAt: sbUser.created_at || new Date().toISOString(),
-          };
-          setUser(sessionUser);
-          try {
-            localStorage.setItem(SESSION_KEY, JSON.stringify(sessionUser));
-          } catch {
-            // ignore
-          }
-        }
-      });
-    }
-  }, []);
-
   const persistSession = useCallback((nextUser: AuthUser | null) => {
     setUser(nextUser);
     try {
@@ -137,7 +112,54 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Google Sign In -> ALWAYS assigns role "Halq"
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(SESSION_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as AuthUser & { role: string };
+        if (parsed && parsed.email && parsed.role) {
+          const migrated: AuthUser = {
+            ...parsed,
+            role: normalizeRole(parsed.role),
+          };
+          setUser(migrated);
+          if (parsed.role !== migrated.role) {
+            localStorage.setItem(SESSION_KEY, JSON.stringify(migrated));
+          }
+        }
+      }
+    } catch {
+      // ignore
+    } finally {
+      setIsAuthLoaded(true);
+    }
+
+    if (supabase) {
+      supabase.auth.getSession().then(({ data }) => {
+        const sbUser = data.session?.user;
+        if (sbUser && sbUser.email) {
+          const isGoogle = sbUser.app_metadata?.provider === "google";
+          const role: UserRole = isGoogle ? "Xalq" : "Fuqaro";
+          const name =
+            (sbUser.user_metadata?.full_name as string) ||
+            (sbUser.user_metadata?.name as string) ||
+            sbUser.email.split("@")[0];
+          const sessionUser: AuthUser = {
+            id: sbUser.id,
+            name,
+            email: sbUser.email,
+            role,
+            provider: isGoogle ? "google" : "manual",
+            avatarLetter: name.charAt(0).toUpperCase() || "X",
+            createdAt: sbUser.created_at || new Date().toISOString(),
+          };
+          persistSession(sessionUser);
+        }
+      });
+    }
+  }, [persistSession]);
+
+  // Google Sign In -> assigns role "Xalq"
   const signInWithGoogle = useCallback(
     async (
       gmailInput?: string,
@@ -145,7 +167,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     ): Promise<{ ok: boolean; error?: string }> => {
       const cleanedEmail = (gmailInput || "").trim().toLowerCase();
 
-      // If no custom email provided and Supabase Google OAuth is configured, try real OAuth first
       if (!cleanedEmail && supabase && typeof window !== "undefined") {
         try {
           const { data, error } = await supabase.auth.signInWithOAuth({
@@ -179,9 +200,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         id: `google-${Date.now()}`,
         name,
         email,
-        role: "Halq",
+        role: "Xalq",
         provider: "google",
-        avatarLetter: name.charAt(0).toUpperCase() || "H",
+        avatarLetter: name.charAt(0).toUpperCase() || "X",
         createdAt: new Date().toISOString(),
       };
 
@@ -191,7 +212,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [persistSession]
   );
 
-  // Manual Sign Up -> ALWAYS assigns role "Fuqaro"
+  // Manual Sign Up -> assigns role "Fuqaro"
   const signUpManual = useCallback(
     async (
       name: string,
@@ -218,7 +239,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (accounts.some((acc) => acc.email === cleanEmail)) {
         return {
           ok: false,
-          error: "Bu email allaqachon ro'yxatdan o'tgan. Kirish bo'limidan foydalaning.",
+          error:
+            "Bu email allaqachon ro'yxatdan o'tgan. Kirish bo'limidan foydalaning.",
         };
       }
 
@@ -249,7 +271,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [persistSession]
   );
 
-  // Manual Sign In -> ALWAYS assigns role "Fuqaro"
+  // Manual Sign In -> assigns role "Fuqaro"
   const signInManual = useCallback(
     async (
       email: string,
@@ -294,6 +316,62 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [persistSession]
   );
 
+  // Inspector Sign In -> assigns role "Inspektor" for protected /admin controls
+  const signInInspector = useCallback(
+    async (
+      email: string,
+      accessCode: string,
+      displayName?: string
+    ): Promise<{ ok: boolean; error?: string }> => {
+      const cleanEmail = email.trim().toLowerCase();
+      const cleanCode = accessCode.trim().toUpperCase();
+
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return { ok: false, error: "To'g'ri xizmat email manzilini kiriting." };
+      }
+      if (!cleanCode || !DEFAULT_INSPECTOR_CODES.has(cleanCode)) {
+        return {
+          ok: false,
+          error: "Inspektor kirish kodi noto'g'ri. (Demo kod: BIRGA2026)",
+        };
+      }
+
+      const name =
+        displayName?.trim() ||
+        cleanEmail
+          .split("@")[0]
+          .replace(/[._-]+/g, " ")
+          .replace(/\b\w/g, (c) => c.toUpperCase());
+
+      const inspectorUser: AuthUser = {
+        id: `inspector-${Date.now()}`,
+        name,
+        email: cleanEmail,
+        role: "Inspektor",
+        provider: "inspector",
+        avatarLetter: name.charAt(0).toUpperCase() || "I",
+        createdAt: new Date().toISOString(),
+      };
+
+      persistSession(inspectorUser);
+      return { ok: true };
+    },
+    [persistSession]
+  );
+
+  const signInDemoInspector = useCallback(() => {
+    const demoInspector: AuthUser = {
+      id: "inspector-demo-01",
+      name: "Navbatchi Inspektor",
+      email: "inspektor@birgasafe.uz",
+      role: "Inspektor",
+      provider: "inspector",
+      avatarLetter: "I",
+      createdAt: new Date().toISOString(),
+    };
+    persistSession(demoInspector);
+  }, [persistSession]);
+
   const signOut = useCallback(async () => {
     if (supabase) {
       await supabase.auth.signOut().catch(() => undefined);
@@ -306,9 +384,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       value={{
         user,
         isAuthLoaded,
+        isInspector: user?.role === "Inspektor",
         signInWithGoogle,
         signUpManual,
         signInManual,
+        signInInspector,
+        signInDemoInspector,
         signOut,
       }}
     >

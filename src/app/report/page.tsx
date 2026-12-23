@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback, DragEvent, ChangeEvent } from "react";
+import { useState, useRef, useCallback, DragEvent, ChangeEvent } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
@@ -17,9 +17,12 @@ import {
   Code2,
   Mail,
   LocateFixed,
+  ClipboardList,
+  Zap,
 } from "lucide-react";
 import { useIncidents } from "@/context/IncidentContext";
 import { useAuth } from "@/context/AuthContext";
+import { useLanguage } from "@/context/LanguageContext";
 import { getSavedGmailSubscribers } from "@/lib/emailSubscribers";
 import {
   TASHKENT_DISTRICTS,
@@ -99,6 +102,7 @@ function compressImageFile(
 export default function ReportPage() {
   const { addIncident } = useIncidents();
   const { user } = useAuth();
+  const { t, translateRiskLevel } = useLanguage();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [imagePreview, setImagePreview] = useState<string | null>(null);
@@ -109,11 +113,16 @@ export default function ReportPage() {
   const [selectedDistrict, setSelectedDistrict] = useState(
     TASHKENT_DISTRICTS[0].name
   );
+  const [selectedMahalla, setSelectedMahalla] = useState(
+    TASHKENT_DISTRICTS[0].mahallas[0]
+  );
   const [coords, setCoords] = useState<{ lat: number; lng: number }>({
     lat: TASHKENT_DISTRICTS[0].lat,
     lng: TASHKENT_DISTRICTS[0].lng,
   });
-  const [gpsStatus, setGpsStatus] = useState<"idle" | "detecting" | "detected" | "fallback">("idle");
+  const [gpsStatus, setGpsStatus] = useState<
+    "idle" | "detecting" | "detected" | "fallback"
+  >("idle");
   const [comment, setComment] = useState("");
   const [notifyEmail, setNotifyEmail] = useState("");
 
@@ -123,6 +132,12 @@ export default function ReportPage() {
   const [submittedId, setSubmittedId] = useState<string | null>(null);
   const [emailStatus, setEmailStatus] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const currentDistrictObj =
+    TASHKENT_DISTRICTS.find((d) => d.name === selectedDistrict) ||
+    TASHKENT_DISTRICTS[0];
+
+  const canAnalyze = Boolean(imagePreview || comment.trim().length > 0);
 
   const detectGpsLocation = useCallback(() => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
@@ -134,27 +149,22 @@ export default function ReportPage() {
       (pos) => {
         const lat = Number(pos.coords.latitude.toFixed(5));
         const lng = Number(pos.coords.longitude.toFixed(5));
-        // If user is within Tashkent region bounds, use exact GPS; otherwise keep nearest Tashkent district
         const isNearTashkent =
           lat >= 41.05 && lat <= 41.55 && lng >= 68.9 && lng <= 69.65;
         if (isNearTashkent) {
           setCoords({ lat, lng });
           const nearest = findNearestDistrict(lat, lng);
           setSelectedDistrict(nearest.name);
+          setSelectedMahalla(nearest.mahallas[0] || nearest.name);
         }
         setGpsStatus("detected");
       },
       () => {
         setGpsStatus("fallback");
       },
-      { enableHighAccuracy: true, timeout: 6000 }
+      { enableHighAccuracy: true, timeout: 4000 }
     );
   }, []);
-
-  // Automatically detect user GPS on page load
-  useEffect(() => {
-    detectGpsLocation();
-  }, [detectGpsLocation]);
 
   const runAnalysis = useCallback(
     async (override?: {
@@ -164,10 +174,16 @@ export default function ReportPage() {
       district?: string;
       comment?: string;
     }) => {
-      const img = override?.imageBase64 !== undefined ? override.imageBase64 : imagePreview;
+      const img =
+        override?.imageBase64 !== undefined ? override.imageBase64 : imagePreview;
       const cmt = override?.comment !== undefined ? override.comment : comment;
       if (!img && !cmt.trim()) {
-        setErrorMsg("Tahlil qilish uchun rasm yuklang yoki qisqa izoh kiriting.");
+        setErrorMsg(
+          t(
+            "Tahlil qilish uchun rasm yuklang yoki qisqa izoh kiriting.",
+            "Для анализа загрузите фото или введите краткое описание."
+          )
+        );
         return;
       }
       setErrorMsg(null);
@@ -208,18 +224,27 @@ export default function ReportPage() {
         setErrorMsg(
           err instanceof Error
             ? err.message
-            : "AI tahlilida kutilmagan xatolik yuz berdi."
+            : t(
+                "AI tahlilida kutilmagan xatolik yuz berdi.",
+                "Произошла непредвиденная ошибка при AI-анализе."
+              )
         );
       } finally {
         setIsAnalyzing(false);
       }
     },
-    [imagePreview, comment, imageMime, selectedDistrict, fileName]
+    [imagePreview, comment, imageMime, selectedDistrict, fileName, t]
   );
 
   const handleFile = async (file: File) => {
-    if (!file.type.startsWith("image/")) {
-      setErrorMsg("Iltimos, faqat rasm faylini (JPG, PNG, WEBP) yuklang.");
+    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+    if (!allowedTypes.includes(file.type) && !file.type.startsWith("image/")) {
+      setErrorMsg(
+        t(
+          "Iltimos, faqat rasm faylini (JPG, PNG, WEBP) yuklang.",
+          "Пожалуйста, загрузите изображение (JPG, PNG, WEBP)."
+        )
+      );
       return;
     }
     setErrorMsg(null);
@@ -231,7 +256,6 @@ export default function ReportPage() {
       const { dataUrl, mimeType } = await compressImageFile(file, 1024, 0.75);
       setImagePreview(dataUrl);
       setImageMime(mimeType);
-      // Automatically run AI analysis immediately after photo upload!
       void runAnalysis({
         imageBase64: dataUrl,
         mimeType,
@@ -244,7 +268,7 @@ export default function ReportPage() {
       setErrorMsg(
         err instanceof Error
           ? err.message
-          : "Rasmni siqishda xatolik yuz berdi."
+          : t("Rasmni siqishda xatolik yuz berdi.", "Ошибка обработки изображения.")
       );
     }
   };
@@ -266,6 +290,7 @@ export default function ReportPage() {
     const found = TASHKENT_DISTRICTS.find((d) => d.name === districtName);
     if (found) {
       setCoords({ lat: found.lat, lng: found.lng });
+      setSelectedMahalla(found.mahallas[0] || found.name);
     }
   };
 
@@ -273,19 +298,18 @@ export default function ReportPage() {
     setCoords({ lat, lng });
     const nearest = findNearestDistrict(lat, lng);
     setSelectedDistrict(nearest.name);
+    setSelectedMahalla(nearest.mahallas[0] || nearest.name);
   };
 
-  const handleAnalyze = async () => {
-    await runAnalysis();
+  const handleQuickPreset = (text: string) => {
+    setComment(text);
+    setErrorMsg(null);
   };
 
   const handleConfirmAndPublish = () => {
     if (!analysis) return;
 
-    const districtObj =
-      TASHKENT_DISTRICTS.find((d) => d.name === selectedDistrict) ||
-      TASHKENT_DISTRICTS[0];
-    const mahalla = districtObj.mahallas[0] || selectedDistrict;
+    const mahalla = selectedMahalla || currentDistrictObj.mahallas[0] || selectedDistrict;
     const category =
       analysis.kategoriya || inferCategoryFromType(analysis.muammo_turi);
 
@@ -310,10 +334,13 @@ export default function ReportPage() {
       reporter: user
         ? `${user.name} (${user.role})`
         : "Fuqaro (3 soniyali AI-xabar)",
+      reporterEmail: notifyEmail.trim() || user?.email || undefined,
     });
 
     setSubmittedId(created.id);
-    setEmailStatus("Gmail xabarnoma yuborilmoqda...");
+    setEmailStatus(
+      t("Gmail xabarnoma tekshirilmoqda...", "Отправка Gmail-уведомления...")
+    );
 
     const recipients = [
       ...getSavedGmailSubscribers(),
@@ -349,12 +376,14 @@ export default function ReportPage() {
         setEmailStatus(
           data.message ||
             (data.sent
-              ? "Gmail orqali xabarnoma yuborildi."
-              : "Gmail xabarnoma yuborilmadi.")
+              ? t("Gmail orqali xabarnoma yuborildi.", "Уведомление отправлено в Gmail.")
+              : t("Gmail xabarnoma yuborilmadi.", "Gmail-уведомление не отправлено."))
         );
       })
       .catch(() => {
-        setEmailStatus("Gmail xabarnoma yuborishda tarmoq xatosi.");
+        setEmailStatus(
+          t("Gmail xabarnoma yuborishda tarmoq xatosi.", "Ошибка сети при отправке Gmail.")
+        );
       });
   };
 
@@ -369,6 +398,25 @@ export default function ReportPage() {
     setErrorMsg(null);
   };
 
+  const presets = [
+    {
+      label: t("Ochiq quduq", "Открытый люк"),
+      text: "Maktab oldida qopqog'isiz ochiq kanalizatsiya qudug'i bor, piyodalar uchun xavfli",
+    },
+    {
+      label: t("Ishlamayotgan svetofor", "Не работает светофор"),
+      text: "Asosiy chorrahada svetofor butunlay o'chib qolgan, tirbandlik yuzaga kelmoqda",
+    },
+    {
+      label: t("Qorong'i ko'cha", "Тёмная улица"),
+      text: "Kechki vaqtda ko'cha chiroqlari yonmayapti, piyodalar yo'lagi butunlay qorong'i",
+    },
+    {
+      label: t("Yo'ldagi chuqur", "Яма на дороге"),
+      text: "Asfalt qatnov qismida chuqur o'yiq bor, mashinalar keskin tormoz bermoqda",
+    },
+  ];
+
   return (
     <div className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 space-y-6">
       {/* Header */}
@@ -376,13 +424,21 @@ export default function ReportPage() {
         <div>
           <div className="inline-flex items-center gap-2 rounded-full border border-[#3B82F6]/30 bg-[#3B82F6]/10 px-3 py-1 text-xs font-medium text-[#3B82F6] mb-2">
             <Sparkles className="h-3.5 w-3.5" />
-            <span>Gemini Vision AI • Tezkor tasniflash</span>
+            <span>
+              {t(
+                "Gemini Vision AI • Tezkor tasniflash",
+                "Gemini Vision AI • Мгновенная классификация"
+              )}
+            </span>
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-white">
-            3 soniyali AI-xabar
+            {t("3 soniyali AI-xabar", "3-секундный AI-сигнал")}
           </h1>
           <p className="text-sm text-gray-400">
-            Rasm yuklang va joylashuvni belgilang — sun&apos;iy intellekt xavf darajasi va mas&apos;ul organni avtomatik aniqlaydi.
+            {t(
+              "Rasm yuklang yoki qisqa izoh yozing — sun'iy intellekt xavf darajasi va mas'ul organni avtomatik aniqlaydi.",
+              "Загрузите фото или опишите проблему — ИИ автоматически определит индекс риска и ответственный орган."
+            )}
           </p>
         </div>
       </div>
@@ -393,11 +449,15 @@ export default function ReportPage() {
           <div className="flex items-start gap-3">
             <CheckCircle2 className="h-6 w-6 text-[#10B981] shrink-0 mt-0.5" />
             <div>
-              <h3 className="text-base font-bold text-white">
-                Signal muvaffaqiyatli qabul qilindi! ({submittedId})
-              </h3>
+              <h2 className="text-base font-bold text-white">
+                {t("Signal muvaffaqiyatli qabul qilindi!", "Сигнал успешно принят!")} (
+                {submittedId})
+              </h2>
               <p className="text-sm text-gray-300 mt-0.5">
-                Yangi insident Jonli Xavfsizlik Xaritasiga va Inspektor Dashboardga real vaqtda qo&apos;shildi.
+                {t(
+                  "Yangi insident Jonli Xavfsizlik Xaritasiga va kuzatuv tizimiga qo'shildi.",
+                  "Новый инцидент добавлен на Живую карту и в систему отслеживания."
+                )}
               </p>
               {emailStatus && (
                 <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg border border-[#3B82F6]/30 bg-[#3B82F6]/10 px-2.5 py-1 text-xs text-[#93C5FD]">
@@ -409,23 +469,25 @@ export default function ReportPage() {
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <Link
+              href={`/my-reports?id=${encodeURIComponent(submittedId)}`}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#3B82F6] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2563EB] transition-colors"
+            >
+              <ClipboardList className="h-3.5 w-3.5" />
+              <span>{t("Statusni kuzatish", "Отследить статус")}</span>
+            </Link>
+            <Link
               href="/"
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#10B981] px-4 py-2 text-xs font-semibold text-[#0B0F19] hover:bg-[#059669] hover:text-white transition-colors"
             >
-              <span>Xaritada ko&apos;rish</span>
+              <span>{t("Xaritada ko'rish", "На карте")}</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
-            <Link
-              href="/admin"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#1F2937] bg-[#111827] px-4 py-2 text-xs font-semibold text-gray-200 hover:border-gray-600 transition-colors"
-            >
-              <span>Dashboard</span>
-            </Link>
             <button
+              type="button"
               onClick={handleReset}
               className="rounded-xl border border-[#1F2937] bg-[#0B0F19] px-3 py-2 text-xs text-gray-400 hover:text-white transition-colors"
             >
-              Yangi xabar
+              {t("Yangi xabar", "Новый сигнал")}
             </button>
           </div>
         </div>
@@ -433,16 +495,17 @@ export default function ReportPage() {
 
       {/* Main 2-column grid */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left Column: Photo Upload + Location + Comment */}
+        {/* Left Column */}
         <div className="lg:col-span-7 space-y-5">
           {/* 1. Photo Drag & Drop */}
           <div className="rounded-2xl border border-[#1F2937] bg-[#111827] p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-white">
-                1. Voqea joyidan foto yuklash
+                {t("1. Voqea joyidan foto yuklash", "1. Загрузка фото с места события")}
               </h2>
               {imagePreview && (
                 <button
+                  type="button"
                   onClick={() => {
                     setImagePreview(null);
                     setFileName("");
@@ -451,7 +514,7 @@ export default function ReportPage() {
                   className="inline-flex items-center gap-1 text-xs text-[#EF4444] hover:underline"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                  O&apos;chirish
+                  {t("O'chirish", "Удалить")}
                 </button>
               )}
             </div>
@@ -465,7 +528,7 @@ export default function ReportPage() {
                 onDragLeave={() => setIsDragging(false)}
                 onDrop={onDrop}
                 onClick={() => fileInputRef.current?.click()}
-                className={`cursor-pointer rounded-xl border-2 border-dashed p-8 text-center transition-all ${
+                className={`cursor-pointer rounded-xl border-2 border-dashed p-7 text-center transition-all ${
                   isDragging
                     ? "border-[#3B82F6] bg-[#3B82F6]/10"
                     : "border-[#1F2937] bg-[#0B0F19] hover:border-[#3B82F6]/60 hover:bg-[#0B0F19]/80"
@@ -474,7 +537,7 @@ export default function ReportPage() {
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp"
                   onChange={onFileChange}
                   className="hidden"
                 />
@@ -482,10 +545,16 @@ export default function ReportPage() {
                   <UploadCloud className="h-6 w-6" />
                 </div>
                 <p className="mt-3 text-sm font-medium text-white">
-                  Rasmni shu yerga tashlang yoki tanlang
+                  {t(
+                    "Rasmni shu yerga tashlang yoki tanlang",
+                    "Перетащите фото сюда или выберите файл"
+                  )}
                 </p>
                 <p className="mt-1 text-xs text-gray-500">
-                  JPG, PNG, WEBP — ochiq quduq, svetofor, chuqur yoki qorong&apos;i ko&apos;cha
+                  {t(
+                    "JPG, PNG, WEBP — ochiq quduq, svetofor, chuqur yoki qorong'i ko'cha",
+                    "JPG, PNG, WEBP — открытый люк, светофор, яма или тёмная улица"
+                  )}
                 </p>
               </div>
             ) : (
@@ -493,7 +562,7 @@ export default function ReportPage() {
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={imagePreview}
-                  alt="Yuklangan rasm"
+                  alt={t("Yuklangan rasm", "Загруженное фото")}
                   className="max-h-72 w-full object-cover"
                 />
                 {isAnalyzing && (
@@ -501,7 +570,7 @@ export default function ReportPage() {
                     <div className="ai-scan-line absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-transparent via-[#3B82F6] to-transparent shadow-[0_0_20px_#3B82F6]" />
                     <Cpu className="h-8 w-8 text-[#3B82F6] animate-pulse" />
                     <span className="mt-2 font-mono text-xs font-semibold text-[#3B82F6]">
-                      AI VISION TAHLIL QILMOQDA...
+                      {t("AI VISION TAHLIL QILMOQDA...", "AI VISION АНАЛИЗИРУЕТ...")}
                     </span>
                   </div>
                 )}
@@ -510,18 +579,46 @@ export default function ReportPage() {
                 </div>
               </div>
             )}
+
+            {/* Quick Scenario Chips */}
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-1.5 text-[11px] text-gray-400">
+                <Zap className="h-3 w-3 text-[#F59E0B]" />
+                <span>
+                  {t(
+                    "Tezkor namuna (fotosiz sinash uchun):",
+                    "Быстрый шаблон (для проверки без фото):"
+                  )}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {presets.map((p) => (
+                  <button
+                    key={p.label}
+                    type="button"
+                    onClick={() => handleQuickPreset(p.text)}
+                    className="rounded-lg border border-[#1F2937] bg-[#0B0F19] px-2.5 py-1 text-[11px] text-gray-300 hover:border-[#3B82F6]/50 hover:text-white transition-colors"
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
 
           {/* 2. Location & Mini-map */}
           <div className="rounded-2xl border border-[#1F2937] bg-[#111827] p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-sm font-semibold text-white">
-                  2. Tuman va aniq koordinatalar
+                  {t(
+                    "2. Tuman, mahalla va koordinatalar",
+                    "2. Район, махалля и координаты"
+                  )}
                 </h2>
                 {gpsStatus === "detected" && (
                   <span className="rounded-md bg-[#10B981]/15 px-2 py-0.5 text-[10px] font-semibold text-[#10B981] border border-[#10B981]/30">
-                    GPS avtomatik aniqlandi
+                    {t("GPS aniqlandi", "GPS определён")}
                   </span>
                 )}
               </div>
@@ -529,10 +626,15 @@ export default function ReportPage() {
                 <button
                   type="button"
                   onClick={detectGpsLocation}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#3B82F6]/40 bg-[#3B82F6]/10 px-2.5 py-1 text-[11px] font-medium text-[#3B82F6] hover:bg-[#3B82F6]/20 transition-colors"
+                  disabled={gpsStatus === "detecting"}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#3B82F6]/40 bg-[#3B82F6]/10 px-2.5 py-1 text-[11px] font-medium text-[#3B82F6] hover:bg-[#3B82F6]/20 disabled:opacity-60 transition-colors"
                 >
                   <LocateFixed className="h-3 w-3" />
-                  <span>{gpsStatus === "detecting" ? "Aniqlanmoqda..." : "Avto-GPS"}</span>
+                  <span>
+                    {gpsStatus === "detecting"
+                      ? t("Aniqlanmoqda...", "Поиск GPS...")
+                      : t("Avto-GPS", "Авто-GPS")}
+                  </span>
                 </button>
                 <span className="font-mono text-xs text-[#3B82F6]">
                   {coords.lat.toFixed(4)}°N, {coords.lng.toFixed(4)}°E
@@ -543,7 +645,7 @@ export default function ReportPage() {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-gray-400">
-                  Toshkent tumani
+                  {t("Toshkent tumani", "Район Ташкента")}
                 </label>
                 <select
                   value={selectedDistrict}
@@ -552,43 +654,69 @@ export default function ReportPage() {
                 >
                   {TASHKENT_DISTRICTS.map((d) => (
                     <option key={d.name} value={d.name}>
-                      {d.name} tumani
+                      {d.name} {t("tumani", "р-н")}
                     </option>
                   ))}
                 </select>
               </div>
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-gray-400">
-                  Izoh (ixtiyoriy)
+                  {t("Mahalla", "Махалля")}
+                </label>
+                <select
+                  value={selectedMahalla}
+                  onChange={(e) => setSelectedMahalla(e.target.value)}
+                  className="w-full rounded-xl border border-[#1F2937] bg-[#0B0F19] px-3 py-2.5 text-sm text-white focus:border-[#3B82F6] focus:outline-none"
+                >
+                  {currentDistrictObj.mahallas.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-gray-400">
+                  {t("Izoh / Manzil tafsiloti", "Описание / ориентир")}
                 </label>
                 <input
                   type="text"
                   value={comment}
                   onChange={(e) => setComment(e.target.value)}
-                  placeholder="Masalan: Maktab oldida ochiq quduq bor..."
+                  placeholder={t(
+                    "Masalan: Maktab oldida ochiq quduq bor...",
+                    "Например: Возле школы открытый люк..."
+                  )}
+                  className="w-full rounded-xl border border-[#1F2937] bg-[#0B0F19] px-3 py-2.5 text-sm text-white placeholder:text-gray-600 focus:border-[#3B82F6] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-gray-400">
+                  <Mail className="h-3.5 w-3.5 text-[#3B82F6]" />
+                  <span>{t("Gmail xabarnoma (ixtiyoriy)", "Gmail для уведомления")}</span>
+                </label>
+                <input
+                  type="email"
+                  value={notifyEmail}
+                  onChange={(e) => setNotifyEmail(e.target.value)}
+                  placeholder="fuqaro@gmail.com"
                   className="w-full rounded-xl border border-[#1F2937] bg-[#0B0F19] px-3 py-2.5 text-sm text-white placeholder:text-gray-600 focus:border-[#3B82F6] focus:outline-none"
                 />
               </div>
             </div>
 
             <div>
-              <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-gray-400">
-                <Mail className="h-3.5 w-3.5 text-[#3B82F6]" />
-                <span>Gmail xabarnoma manzili (ixtiyoriy — avtomatik yuboriladi)</span>
-              </label>
-              <input
-                type="email"
-                value={notifyEmail}
-                onChange={(e) => setNotifyEmail(e.target.value)}
-                placeholder="Masalan: fuqaro@gmail.com (bo'sh qolsa faqat obunachilarga yuboriladi)"
-                className="w-full rounded-xl border border-[#1F2937] bg-[#0B0F19] px-3 py-2.5 text-sm text-white placeholder:text-gray-600 focus:border-[#3B82F6] focus:outline-none"
-              />
-            </div>
-
-            <div>
               <div className="mb-1.5 flex items-center gap-1.5 text-xs text-gray-400">
                 <MapPin className="h-3.5 w-3.5 text-[#3B82F6]" />
-                <span>Xaritaga bosib aniq nuqtani belgilashingiz mumkin:</span>
+                <span>
+                  {t(
+                    "Xaritaga bosib aniq nuqtani belgilashingiz mumkin:",
+                    "Нажмите на карту, чтобы указать точную локацию:"
+                  )}
+                </span>
               </div>
               <div className="h-56 w-full overflow-hidden rounded-xl border border-[#1F2937]">
                 <MiniLocationPicker
@@ -606,22 +734,33 @@ export default function ReportPage() {
             )}
 
             <button
-              onClick={handleAnalyze}
-              disabled={isAnalyzing}
-              className="btn-sheen w-full flex items-center justify-center gap-2 rounded-xl bg-[#3B82F6] px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-[#3B82F6]/25 hover:bg-[#2563EB] disabled:opacity-60 disabled:cursor-not-allowed"
+              type="button"
+              onClick={() => void runAnalysis()}
+              disabled={isAnalyzing || !canAnalyze}
+              className="btn-sheen w-full flex items-center justify-center gap-2 rounded-xl bg-[#3B82F6] px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-[#3B82F6]/25 hover:bg-[#2563EB] disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isAnalyzing ? (
                 <>
                   <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                  <span>AI orqali tahlil qilinmoqda...</span>
+                  <span>
+                    {t("AI orqali tahlil qilinmoqda...", "Идёт AI-анализ...")}
+                  </span>
                 </>
               ) : (
                 <>
                   <Sparkles className="h-4 w-4" />
-                  <span>AI orqali tahlil qilish</span>
+                  <span>{t("AI orqali tahlil qilish", "Анализировать через AI")}</span>
                 </>
               )}
             </button>
+            {!canAnalyze && (
+              <p className="text-center text-[11px] text-gray-500">
+                {t(
+                  "Tahlil tugmasini faollashtirish uchun foto yuklang yoki izoh kiriting",
+                  "Загрузите фото или введите описание, чтобы активировать анализ"
+                )}
+              </p>
+            )}
           </div>
         </div>
 
@@ -632,16 +771,17 @@ export default function ReportPage() {
               <div className="flex items-center gap-2">
                 <Cpu className="h-4 w-4 text-[#3B82F6]" />
                 <h2 className="text-sm font-semibold text-white">
-                  AI Tahlil Natijasi
+                  {t("AI Tahlil Natijasi", "Результат AI-анализа")}
                 </h2>
               </div>
               {analysis && (
                 <button
+                  type="button"
                   onClick={() => setShowJson((v) => !v)}
                   className="inline-flex items-center gap-1 rounded-lg border border-[#1F2937] bg-[#0B0F19] px-2.5 py-1 font-mono text-[11px] text-gray-400 hover:text-white transition-colors"
                 >
                   <Code2 className="h-3.5 w-3.5" />
-                  <span>{showJson ? "Karta" : "JSON"}</span>
+                  <span>{showJson ? t("Karta", "Карточка") : "JSON"}</span>
                 </button>
               )}
             </div>
@@ -652,10 +792,16 @@ export default function ReportPage() {
                   <ShieldCheck className="h-7 w-7" />
                 </div>
                 <p className="mt-4 text-sm font-medium text-gray-300">
-                  Tahlil natijasi shu yerda ko&apos;rinadi
+                  {t(
+                    "Tahlil natijasi shu yerda ko'rinadi",
+                    "Результат анализа появится здесь"
+                  )}
                 </p>
                 <p className="mt-1 max-w-xs text-xs text-gray-500">
-                  Chap tomondan rasm yuklang yoki izoh yozib &ldquo;AI orqali tahlil qilish&rdquo; tugmasini bosing.
+                  {t(
+                    "Chap tomondan rasm yuklang, namuna tanlang yoki izoh yozib tahlil tugmasini bosing.",
+                    "Загрузите фото, выберите быстрый шаблон или введите описание слева."
+                  )}
                 </p>
               </div>
             )}
@@ -664,10 +810,16 @@ export default function ReportPage() {
               <div className="flex flex-col items-center justify-center py-14 text-center space-y-3">
                 <div className="h-10 w-10 animate-spin rounded-full border-2 border-[#3B82F6] border-t-transparent" />
                 <div className="text-sm font-medium text-white">
-                  Kompyuter ko&apos;rish modeli ishlamoqda...
+                  {t(
+                    "Kompyuter ko'rish modeli ishlamoqda...",
+                    "Модель компьютерного зрения анализирует..."
+                  )}
                 </div>
                 <p className="text-xs text-gray-400">
-                  Muammo turi, Risk Score (0–100) va mas&apos;ul tashkilot aniqlanmoqda
+                  {t(
+                    "Muammo turi, xavf indeksi (0–100) va mas'ul tashkilot aniqlanmoqda",
+                    "Определяются тип проблемы, индекс риска (0–100) и ответственная служба"
+                  )}
                 </p>
               </div>
             )}
@@ -694,7 +846,7 @@ export default function ReportPage() {
                     <div className="rounded-xl border border-[#1F2937] bg-[#0B0F19] p-4">
                       <div className="flex items-center justify-between">
                         <span className="text-xs text-gray-400">
-                          AI Risk Score
+                          {t("AI Xavf indeksi", "AI Индекс риска")}
                         </span>
                         <span
                           className={`rounded-md px-2 py-0.5 text-xs font-bold ${
@@ -705,7 +857,8 @@ export default function ReportPage() {
                               : "bg-[#10B981]/15 text-[#10B981]"
                           }`}
                         >
-                          {analysis.daraja_matni} xavf
+                          {translateRiskLevel(analysis.daraja_matni)}{" "}
+                          {t("xavf", "риск")}
                         </span>
                       </div>
                       <div className="mt-2 flex items-baseline gap-2">
@@ -745,7 +898,7 @@ export default function ReportPage() {
                       <div className="rounded-xl border border-[#1F2937] bg-[#0B0F19] p-3">
                         <div className="flex items-center gap-1.5 text-[11px] text-gray-500">
                           <AlertTriangle className="h-3.5 w-3.5 text-[#F59E0B]" />
-                          <span>Muammo turi</span>
+                          <span>{t("Muammo turi", "Тип проблемы")}</span>
                         </div>
                         <div className="mt-1 text-sm font-semibold text-white">
                           {analysis.muammo_turi}
@@ -755,7 +908,7 @@ export default function ReportPage() {
                       <div className="rounded-xl border border-[#1F2937] bg-[#0B0F19] p-3">
                         <div className="flex items-center gap-1.5 text-[11px] text-gray-500">
                           <Building2 className="h-3.5 w-3.5 text-[#3B82F6]" />
-                          <span>Tegishli organ</span>
+                          <span>{t("Tegishli organ", "Ответственная служба")}</span>
                         </div>
                         <div className="mt-1 text-sm font-semibold text-[#3B82F6]">
                           {analysis.tegishli_organ}
@@ -766,7 +919,7 @@ export default function ReportPage() {
                     {/* Short Description */}
                     <div className="rounded-xl border border-[#1F2937] bg-[#0B0F19] p-3.5">
                       <div className="text-[11px] text-gray-500 mb-1">
-                        AI Tahliliy tavsif
+                        {t("AI Tahliliy tavsif", "Аналитическое заключение AI")}
                       </div>
                       <p className="text-xs sm:text-sm text-gray-200 leading-relaxed">
                         {analysis.qisqa_tavsif}
@@ -774,29 +927,31 @@ export default function ReportPage() {
                     </div>
 
                     <div className="flex items-center justify-between text-[11px] text-gray-500">
-                      <span>Tuman: {selectedDistrict}</span>
+                      <span>
+                        {selectedDistrict}, {selectedMahalla}
+                      </span>
                       <span className="font-mono">
-                        Rejim:{" "}
                         {analysis.source === "gemini"
                           ? `Gemini Vision (${analysis.model || "flash"})`
-                          : "Demo AI Fallback"}
+                          : "Smart AI Fallback"}
                       </span>
                     </div>
-                    {analysis.warning && (
-                      <div className="rounded-lg border border-[#F59E0B]/30 bg-[#F59E0B]/10 px-3 py-2 text-[11px] text-[#F59E0B]">
-                        {analysis.warning}
-                      </div>
-                    )}
                   </>
                 )}
 
                 {!submittedId && (
                   <button
+                    type="button"
                     onClick={handleConfirmAndPublish}
                     className="btn-sheen w-full flex items-center justify-center gap-2 rounded-xl bg-[#10B981] px-5 py-3 text-sm font-bold text-[#0B0F19] shadow-lg shadow-[#10B981]/20 hover:bg-[#059669] hover:text-white"
                   >
                     <CheckCircle2 className="h-4 w-4" />
-                    <span>Tasdiqlash va xaritaga joylash</span>
+                    <span>
+                      {t(
+                        "Tasdiqlash va xaritaga joylash",
+                        "Подтвердить и опубликовать на карте"
+                      )}
+                    </span>
                   </button>
                 )}
               </div>

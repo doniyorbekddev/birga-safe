@@ -23,7 +23,7 @@ const FALLBACK_SCENARIOS: Array<{
   result: AIAnalysisResult;
 }> = [
   {
-    keywords: ["quduq", "lyuk", "люк", "kolodes", "manhole", "qopqoq"],
+    keywords: ["quduq", "qudug", "lyuk", "люк", "kolodes", "manhole", "qopqoq"],
     result: {
       muammo_turi: "Ochiq kanalizatsiya qudug'i",
       kategoriya: "Ochiq quduq",
