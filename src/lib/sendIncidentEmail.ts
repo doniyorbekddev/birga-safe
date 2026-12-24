@@ -17,6 +17,8 @@ export interface IncidentEmailPayload {
   recipients?: string[];
   isTest?: boolean;
   isAutopilot?: boolean;
+  isSubscriptionWelcome?: boolean;
+  onlyExplicitRecipients?: boolean;
   engine?: string;
   tashkentTime?: string;
 }
@@ -53,10 +55,12 @@ export async function sendIncidentEmail(
 ): Promise<SendIncidentEmailResult> {
   const gmailUser = process.env.GMAIL_USER?.trim();
   const gmailPass = process.env.GMAIL_APP_PASSWORD?.replace(/\s+/g, "").trim();
-  const envRecipients = (process.env.ALERT_EMAIL_TO || "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const envRecipients = body.onlyExplicitRecipients
+    ? []
+    : (process.env.ALERT_EMAIL_TO || "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
 
   let allRecipients = parseEmails([
     ...envRecipients,
@@ -73,8 +77,8 @@ export async function sendIncidentEmail(
     };
   }
 
-  // Fallback to GMAIL_USER itself if ALERT_EMAIL_TO and explicit recipients are both empty
-  if (allRecipients.length === 0) {
+  // Fallback to GMAIL_USER only for server/admin dispatches (not guest-scoped sends)
+  if (allRecipients.length === 0 && !body.onlyExplicitRecipients) {
     allRecipients = parseEmails([gmailUser]);
   }
 
@@ -84,7 +88,7 @@ export async function sendIncidentEmail(
       mode: "no_recipients",
       recipients: [],
       message:
-        "Qabul qiluvchi Gmail manzili ko'rsatilmagan (ALERT_EMAIL_TO yoki Dashboard obunachilari bo'sh).",
+        "Qabul qiluvchi Gmail manzili ko'rsatilmagan.",
     };
   }
 
@@ -111,13 +115,17 @@ export async function sendIncidentEmail(
         ? `https://maps.google.com/?q=${body.lat},${body.lng}`
         : "https://maps.google.com/?q=41.3111,69.2797";
 
-    const subject = body.isTest
+    const subject = body.isSubscriptionWelcome
+      ? `✅ [Birga Safe AI 24/7] Obuna faollashtirildi — ${title}`
+      : body.isTest
       ? "✅ [Birga Safe] Avtomatik Gmail xabarnoma tizimi faol"
       : body.isAutopilot
       ? `🤖 [Birga Safe AI 24/7] Risk ${riskScore}/100 — ${title}`
       : `🚨 [Birga Safe] Risk ${riskScore}/100 — ${title} (${district})`;
 
-    const headerTag = body.isAutopilot
+    const headerTag = body.isSubscriptionWelcome
+      ? "BIRGA SAFE — 24/7 AI XAVFSIZLIK OBUNASI FAOLLASHTIRILDI"
+      : body.isAutopilot
       ? "BIRGA SAFE — AI AVTOPILOT 24/7 AVTOMATIK XABARNOMA"
       : "BIRGA SAFE — AI SITUATSION MARKAZ (TOSHKENT)";
 

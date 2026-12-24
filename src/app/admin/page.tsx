@@ -551,7 +551,7 @@ export default function AdminDashboardPage() {
           </button>
           <button
             type="button"
-            onClick={() => void triggerAiRiskNow(true)}
+            onClick={() => void triggerAiRiskNow("admin")}
             disabled={isGeneratingRisk}
             className="btn-sheen inline-flex items-center gap-1.5 rounded-xl bg-[#10B981] px-3.5 py-2 text-xs font-bold text-[#0B0F19] hover:bg-[#059669] hover:text-white disabled:opacity-60"
           >

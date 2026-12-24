@@ -389,6 +389,28 @@ function buildSmartAutopilotRisk(
   };
 }
 
+async function fetchSupabaseSubscribers(): Promise<string[]> {
+  const url = getValidSupabaseUrl();
+  const key =
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+  if (!url || !key) return [];
+  try {
+    const sb = createClient(url, key);
+    const { data, error } = await sb
+      .from("email_subscribers")
+      .select("email")
+      .eq("active", true)
+      .limit(100);
+    if (error || !Array.isArray(data)) return [];
+    return data
+      .map((row) => String((row as { email?: string }).email || "").trim())
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
 async function runAutopilot(req: NextRequest) {
   let recentTitles: string[] = [];
   let recentDistricts: string[] = [];
@@ -398,6 +420,7 @@ async function runAutopilot(req: NextRequest) {
     .map((s) => s.trim())
     .filter(Boolean);
   let shouldSendEmail = req.nextUrl.searchParams.get("sendEmail") !== "0";
+  let onlyExplicitRecipients = false;
 
   if (req.method === "POST") {
     try {
@@ -406,6 +429,7 @@ async function runAutopilot(req: NextRequest) {
         recentDistricts?: string[];
         recipients?: string[];
         sendEmail?: boolean;
+        onlyExplicitRecipients?: boolean;
       };
       if (Array.isArray(body.recentTitles)) {
         recentTitles = body.recentTitles.slice(0, 12);
@@ -421,9 +445,16 @@ async function runAutopilot(req: NextRequest) {
       if (typeof body.sendEmail === "boolean") {
         shouldSendEmail = body.sendEmail;
       }
+      if (typeof body.onlyExplicitRecipients === "boolean") {
+        onlyExplicitRecipients = body.onlyExplicitRecipients;
+      }
     } catch {
       // optional body
     }
+  } else {
+    // 24/7 Server Cron GET: also include any active public subscribers saved in Supabase
+    const cloudSubscribers = await fetchSupabaseSubscribers();
+    recipients = [...recipients, ...cloudSubscribers];
   }
 
   const timeInfo = getTashkentTimeInfo();
@@ -504,15 +535,16 @@ async function runAutopilot(req: NextRequest) {
           lng: incident.lng,
           status: incident.status,
           recipients,
+          onlyExplicitRecipients,
           isAutopilot: true,
           engine,
           tashkentTime: timeInfo.formatted,
         })
       : Promise.resolve({
           sent: false,
-          mode: "unconfigured" as const,
+          mode: "no_recipients" as const,
           recipients: [],
-          message: "Gmail xabarnoma pauzada (keyingi siklda yuboriladi).",
+          message: "",
         }),
   ]);
 

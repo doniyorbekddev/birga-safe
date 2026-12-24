@@ -50,3 +50,21 @@ create policy "Allow anon update incidents"
 
 -- Enable Supabase Realtime postgres_changes on `incidents`
 alter publication supabase_realtime add table public.incidents;
+
+-- Public Gmail subscribers table for 24/7 AI alerts
+create table if not exists public.email_subscribers (
+  email text primary key,
+  active boolean not null default true,
+  subscribed_at timestamptz not null default now()
+);
+
+alter table public.email_subscribers enable row level security;
+
+drop policy if exists "Allow anon upsert email_subscribers" on public.email_subscribers;
+create policy "Allow anon upsert email_subscribers"
+  on public.email_subscribers
+  for all
+  to anon, authenticated
+  using (true)
+  with check (true);
+

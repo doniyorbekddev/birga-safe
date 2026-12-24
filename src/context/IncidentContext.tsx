@@ -30,7 +30,8 @@ const AUTOPILOT_ENABLED_KEY = "birga_safe_ai_autopilot_enabled_v1";
 const AUTOPILOT_EMAIL_ENABLED_KEY = "birga_safe_ai_autopilot_email_v1";
 const AUTOPILOT_INTERVAL_KEY = "birga_safe_ai_autopilot_interval_v1";
 const AUTOPILOT_DAILY_EMAIL_KEY = "birga_safe_ai_daily_email_v1";
-const MAX_BROWSER_EMAILS_PER_DAY = 200;
+const GUEST_SUBSCRIBED_EMAIL_KEY = "birga_safe_guest_email_v1";
+const MAX_BROWSER_EMAILS_PER_DAY = 30;
 const BROADCAST_CHANNEL_NAME = "birga-safe-incidents-sync";
 const MAX_STORED_INCIDENTS = 60;
 
@@ -194,13 +195,21 @@ interface IncidentContextValue {
   isGeneratingRisk: boolean;
   aiGeneratedCount: number;
   aiEmailsSentCount: number;
+  guestSubscribedEmail: string | null;
   lastAiIncident: Incident | null;
   lastAiEngine: string | null;
   lastAiEmailStatus: string | null;
   toggleAutopilot: () => void;
   toggleAutopilotEmail: () => void;
   setAutopilotInterval: (seconds: number) => void;
-  triggerAiRiskNow: (forceEmail?: boolean) => Promise<Incident | null>;
+  subscribeGuestEmail: (
+    email: string,
+    district?: string
+  ) => Promise<{ ok: boolean; message: string }>;
+  unsubscribeGuestEmail: () => Promise<void>;
+  triggerAiRiskNow: (
+    mode?: "auto" | "guest" | "admin"
+  ) => Promise<Incident | null>;
   dismissLastAiIncident: () => void;
   // CRUD
   addIncident: (incident: Omit<Incident, "id" | "createdAt">) => Incident;
@@ -234,6 +243,9 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
   const [nextRunInSec, setNextRunInSec] = useState<number>(45);
   const [isGeneratingRisk, setIsGeneratingRisk] = useState<boolean>(false);
   const [aiEmailsSentCount, setAiEmailsSentCount] = useState<number>(0);
+  const [guestSubscribedEmail, setGuestSubscribedEmail] = useState<
+    string | null
+  >(null);
   const [lastAiIncident, setLastAiIncident] = useState<Incident | null>(null);
   const [lastAiEngine, setLastAiEngine] = useState<string | null>(null);
   const [lastAiEmailStatus, setLastAiEmailStatus] = useState<string | null>(
@@ -259,7 +271,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Load persisted autopilot settings
+  // Load persisted autopilot & guest subscription settings
   useEffect(() => {
     try {
       const savedEnabled = localStorage.getItem(AUTOPILOT_ENABLED_KEY);
@@ -269,6 +281,11 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
         AUTOPILOT_EMAIL_ENABLED_KEY
       );
       if (savedEmailEnabled === "false") setAutopilotEmailEnabled(false);
+
+      const savedGuest = localStorage.getItem(GUEST_SUBSCRIBED_EMAIL_KEY);
+      if (savedGuest && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(savedGuest)) {
+        setGuestSubscribedEmail(savedGuest);
+      }
 
       const savedInterval = Number(
         localStorage.getItem(AUTOPILOT_INTERVAL_KEY)
@@ -493,8 +510,10 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
   }, [incidents, isLoaded]);
 
   // Trigger 24/7 AI Risk Generator (/api/ai-autopilot)
+  // - mode="admin": inspector explicitly triggered from /admin -> sends to ALERT_EMAIL_TO + admin subscribers
+  // - mode="guest" / "auto": ONLY sends to the visitor's own subscribed Gmail (onlyExplicitRecipients: true), NEVER spamming ALERT_EMAIL_TO
   const triggerAiRiskNow = useCallback(
-    async (forceEmail = true): Promise<Incident | null> => {
+    async (mode: "auto" | "guest" | "admin" = "guest"): Promise<Incident | null> => {
       if (isGeneratingRef.current) return null;
       isGeneratingRef.current = true;
       setIsGeneratingRisk(true);
@@ -506,7 +525,6 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
         const recentDistricts = incidentsRef.current
           .slice(0, 4)
           .map((i) => i.district);
-        const recipients = getSavedGmailSubscribers();
 
         const todayKey = new Date().toISOString().slice(0, 10);
         let dailyCount = 0;
@@ -525,9 +543,22 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
           dailyCount = 0;
         }
 
+        const isAdminDispatch = mode === "admin";
+        const recipients = isAdminDispatch
+          ? getSavedGmailSubscribers()
+          : guestSubscribedEmail
+          ? [guestSubscribedEmail]
+          : [];
+        const onlyExplicitRecipients = !isAdminDispatch;
+
         const withinDailyLimit = dailyCount < MAX_BROWSER_EMAILS_PER_DAY;
-        const shouldSendEmail =
-          autopilotEmailEnabled && (forceEmail || withinDailyLimit);
+        const shouldSendEmail = isAdminDispatch
+          ? autopilotEmailEnabled
+          : Boolean(
+              autopilotEmailEnabled &&
+                guestSubscribedEmail &&
+                (mode === "guest" || withinDailyLimit)
+            );
 
         const res = await fetch("/api/ai-autopilot", {
           method: "POST",
@@ -537,6 +568,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
             recentDistricts,
             recipients,
             sendEmail: shouldSendEmail,
+            onlyExplicitRecipients,
           }),
         });
 
@@ -580,6 +612,8 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
               // ignore
             }
           }
+        } else if (!isAdminDispatch && !guestSubscribedEmail) {
+          setLastAiEmailStatus(null);
         } else if (!autopilotEmailEnabled) {
           setLastAiEmailStatus("AI Gmail xabarnomalari o'chirilgan.");
         } else if (!withinDailyLimit) {
@@ -598,7 +632,12 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
         setIsGeneratingRisk(false);
       }
     },
-    [autopilotEmailEnabled, autopilotIntervalSec, broadcastIncidents]
+    [
+      autopilotEmailEnabled,
+      autopilotIntervalSec,
+      broadcastIncidents,
+      guestSubscribedEmail,
+    ]
   );
 
   // 24/7 continuous 1-second ticker that auto-fires AI risk generation
@@ -608,7 +647,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
     const timer = window.setInterval(() => {
       setNextRunInSec((prev) => {
         if (prev <= 1) {
-          void triggerAiRiskNow(false);
+          void triggerAiRiskNow("auto");
           return autopilotIntervalSec;
         }
         return prev - 1;
@@ -617,6 +656,73 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
 
     return () => window.clearInterval(timer);
   }, [isLoaded, autopilotEnabled, autopilotIntervalSec, triggerAiRiskNow]);
+
+  const subscribeGuestEmail = useCallback(
+    async (
+      email: string,
+      district?: string
+    ): Promise<{ ok: boolean; message: string }> => {
+      const clean = email.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
+        return {
+          ok: false,
+          message: "Iltimos, to'g'ri Gmail manzilini kiriting.",
+        };
+      }
+      try {
+        const res = await fetch("/api/subscribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: clean, district }),
+        });
+        const data = (await res.json()) as { ok?: boolean; message?: string };
+        if (!res.ok || !data.ok) {
+          return {
+            ok: false,
+            message: data.message || "Obuna bo'lishda xatolik yuz berdi.",
+          };
+        }
+        setGuestSubscribedEmail(clean);
+        setAutopilotEmailEnabled(true);
+        try {
+          localStorage.setItem(GUEST_SUBSCRIBED_EMAIL_KEY, clean);
+          localStorage.setItem(AUTOPILOT_EMAIL_ENABLED_KEY, "true");
+        } catch {
+          // ignore
+        }
+        return {
+          ok: true,
+          message:
+            data.message ||
+            `${clean} obuna qilindi! Tasdiqlovchi xabar Gmailga yuborildi.`,
+        };
+      } catch {
+        return {
+          ok: false,
+          message: "Tarmoq xatosi yuz berdi. Qayta urinib ko'ring.",
+        };
+      }
+    },
+    []
+  );
+
+  const unsubscribeGuestEmail = useCallback(async () => {
+    const current = guestSubscribedEmail;
+    setGuestSubscribedEmail(null);
+    setLastAiEmailStatus(null);
+    try {
+      localStorage.removeItem(GUEST_SUBSCRIBED_EMAIL_KEY);
+    } catch {
+      // ignore
+    }
+    if (current) {
+      await fetch("/api/subscribe", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: current }),
+      }).catch(() => undefined);
+    }
+  }, [guestSubscribedEmail]);
 
   const toggleAutopilot = useCallback(() => {
     setAutopilotEnabled((prev) => {
@@ -816,12 +922,15 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
         isGeneratingRisk,
         aiGeneratedCount,
         aiEmailsSentCount,
+        guestSubscribedEmail,
         lastAiIncident,
         lastAiEngine,
         lastAiEmailStatus,
         toggleAutopilot,
         toggleAutopilotEmail,
         setAutopilotInterval,
+        subscribeGuestEmail,
+        unsubscribeGuestEmail,
         triggerAiRiskNow,
         dismissLastAiIncident,
         addIncident,

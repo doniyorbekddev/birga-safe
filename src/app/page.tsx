@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect, FormEvent } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
@@ -25,8 +25,10 @@ import {
   Pause,
   Sparkles,
   Mail,
+  BellRing,
 } from "lucide-react";
 import { useIncidents } from "@/context/IncidentContext";
+import { useAuth } from "@/context/AuthContext";
 import { Incident } from "@/types/incident";
 import { TASHKENT_DISTRICTS } from "@/data/districts";
 import { IncidentVisualPlaceholder } from "@/components/IncidentVisualPlaceholder";
@@ -87,20 +89,52 @@ export default function HomePage() {
     isGeneratingRisk,
     aiGeneratedCount,
     aiEmailsSentCount,
+    guestSubscribedEmail,
     lastAiIncident,
     lastAiEmailStatus,
     toggleAutopilot,
     toggleAutopilotEmail,
     setAutopilotInterval,
+    subscribeGuestEmail,
+    unsubscribeGuestEmail,
     triggerAiRiskNow,
     dismissLastAiIncident,
   } = useIncidents();
+  const { user } = useAuth();
 
   const [activeFilter, setActiveFilter] = useState<FilterOption>("Barchasi");
   const [districtFilter, setDistrictFilter] = useState<string>("Barchasi");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [mapMode, setMapMode] = useState<MapDisplayMode>("both");
   const [selectedIncident, setSelectedIncident] = useState<Incident | null>(null);
+
+  const [guestEmailInput, setGuestEmailInput] = useState<string>("");
+  const [isSubscribing, setIsSubscribing] = useState<boolean>(false);
+  const [subscribeFeedback, setSubscribeFeedback] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (user?.email && !guestSubscribedEmail && !guestEmailInput) {
+      setGuestEmailInput(user.email);
+    }
+  }, [user, guestSubscribedEmail, guestEmailInput]);
+
+  const handleGuestSubscribe = async (e: FormEvent) => {
+    e.preventDefault();
+    setIsSubscribing(true);
+    setSubscribeFeedback(null);
+    const res = await subscribeGuestEmail(
+      guestEmailInput,
+      districtFilter !== "Barchasi" ? districtFilter : undefined
+    );
+    setSubscribeFeedback(res);
+    if (res.ok) {
+      setGuestEmailInput("");
+    }
+    setIsSubscribing(false);
+  };
 
   const stats = useMemo(() => {
     const total = incidents.length;
@@ -144,7 +178,7 @@ export default function HomePage() {
   }, [incidents, selectedIncident]);
 
   const handleInstantAiRisk = async () => {
-    const created = await triggerAiRiskNow(true);
+    const created = await triggerAiRiskNow("guest");
     if (created) {
       setActiveFilter("Barchasi");
       setDistrictFilter("Barchasi");
@@ -174,8 +208,8 @@ export default function HomePage() {
         </Link>
       </div>
 
-      {/* Autonomous 24/7 AI Risk Autopilot Strip */}
-      <section className="rounded-2xl border border-[#10B981]/35 bg-gradient-to-r from-[#10B981]/10 via-[#111827] to-[#111827] p-3.5 sm:p-4">
+      {/* Autonomous 24/7 AI Risk Autopilot Strip + Public Guest Gmail Subscription */}
+      <section className="rounded-2xl border border-[#10B981]/35 bg-gradient-to-r from-[#10B981]/10 via-[#111827] to-[#111827] p-3.5 sm:p-4 space-y-3">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-start sm:items-center gap-3">
             <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#10B981]/40 bg-[#10B981]/15 text-[#10B981]">
@@ -209,14 +243,14 @@ export default function HomePage() {
                     AI yuklagan: {aiGeneratedCount} ta
                   </span>
                 )}
-                {aiEmailsSentCount > 0 && (
+                {guestSubscribedEmail && aiEmailsSentCount > 0 && (
                   <span className="rounded-md bg-[#10B981]/15 px-2 py-0.5 font-mono text-[10px] font-bold text-[#10B981] border border-[#10B981]/30">
                     Gmail: {aiEmailsSentCount} ta
                   </span>
                 )}
               </div>
               <p className="mt-0.5 text-xs text-gray-400">
-                Sun&apos;iy intellekt Toshkent tumanlaridagi xavflarni 24/7 avtomatik tahlil qilib, xaritaga joylaydi va Gmailga xabarnoma yuboradi.
+                Sun&apos;iy intellekt Toshkent tumanlaridagi xavflarni 24/7 avtomatik tahlil qilib xaritaga joylaydi. Pochtani kiritsangiz, risklar sizga ham Gmailga keladi.
               </p>
             </div>
           </div>
@@ -233,20 +267,6 @@ export default function HomePage() {
               <option value={90}>Har 90 soniya</option>
               <option value={300}>Har 5 daqiqa</option>
             </select>
-
-            <button
-              type="button"
-              onClick={toggleAutopilotEmail}
-              title="AI 24/7 yangi risk yaratganda Gmail xabarnoma yuborish"
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
-                autopilotEmailEnabled
-                  ? "border-[#3B82F6]/40 bg-[#3B82F6]/15 text-[#93C5FD] hover:bg-[#3B82F6]/25"
-                  : "border-[#1F2937] bg-[#0B0F19] text-gray-400 hover:text-white"
-              }`}
-            >
-              <Mail className="h-3.5 w-3.5" />
-              <span>Gmail: {autopilotEmailEnabled ? "FAOL" : "O'CHIQ"}</span>
-            </button>
 
             <button
               type="button"
@@ -278,6 +298,84 @@ export default function HomePage() {
               )}
             </button>
           </div>
+        </div>
+
+        {/* Public Guest Gmail Subscription Bar */}
+        <div className="border-t border-[#1F2937]/80 pt-3">
+          {guestSubscribedEmail ? (
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2 text-gray-200">
+                <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#10B981]/40 bg-[#10B981]/15 px-2.5 py-1 font-semibold text-[#10B981]">
+                  <BellRing className="h-3.5 w-3.5" />
+                  <span>Gmail obuna faol: {guestSubscribedEmail}</span>
+                </span>
+                <span className="text-[11px] text-gray-400">
+                  AI aniqlagan yangi xavflar avtomatik ushbu pochtangizga yuboriladi.
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={toggleAutopilotEmail}
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    autopilotEmailEnabled
+                      ? "border-[#3B82F6]/40 bg-[#3B82F6]/15 text-[#93C5FD]"
+                      : "border-[#1F2937] bg-[#0B0F19] text-gray-400"
+                  }`}
+                >
+                  <Mail className="h-3 w-3" />
+                  <span>{autopilotEmailEnabled ? "Yuborish: FAOL" : "Yuborish: O'CHIQ"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void unsubscribeGuestEmail()}
+                  className="rounded-lg border border-[#EF4444]/30 bg-[#EF4444]/10 px-2.5 py-1 text-[11px] font-semibold text-[#FCA5A5] hover:bg-[#EF4444]/20 transition-colors"
+                >
+                  Obunani bekor qilish
+                </button>
+              </div>
+            </div>
+          ) : (
+            <form
+              onSubmit={handleGuestSubscribe}
+              className="flex flex-col sm:flex-row sm:items-center gap-2"
+            >
+              <div className="flex items-center gap-1.5 text-xs font-medium text-gray-300 shrink-0">
+                <BellRing className="h-3.5 w-3.5 text-[#3B82F6]" />
+                <span>Xavfsizlik xabarlarini Gmailda olish:</span>
+              </div>
+              <div className="flex flex-1 flex-col sm:flex-row gap-2">
+                <input
+                  type="email"
+                  required
+                  value={guestEmailInput}
+                  onChange={(e) => setGuestEmailInput(e.target.value)}
+                  placeholder="Gmail manzilingizni kiriting (masalan: ism@gmail.com)"
+                  className="flex-1 rounded-lg border border-[#1F2937] bg-[#0B0F19] px-3 py-1.5 text-xs text-white placeholder:text-gray-500 focus:border-[#3B82F6] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={isSubscribing}
+                  className="btn-sheen inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#3B82F6] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#2563EB] disabled:opacity-60 shrink-0"
+                >
+                  <Mail className="h-3.5 w-3.5" />
+                  <span>{isSubscribing ? "Ulanmoqda..." : "Obuna bo'lish"}</span>
+                </button>
+              </div>
+            </form>
+          )}
+
+          {subscribeFeedback && (
+            <div
+              className={`mt-2 rounded-lg border px-3 py-1.5 text-[11px] ${
+                subscribeFeedback.ok
+                  ? "border-[#10B981]/35 bg-[#10B981]/10 text-[#A7F3D0]"
+                  : "border-[#EF4444]/35 bg-[#EF4444]/10 text-[#FCA5A5]"
+              }`}
+            >
+              {subscribeFeedback.message}
+            </div>
+          )}
         </div>
       </section>
 
