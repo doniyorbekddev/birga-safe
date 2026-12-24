@@ -392,7 +392,11 @@ function buildSmartAutopilotRisk(
 async function runAutopilot(req: NextRequest) {
   let recentTitles: string[] = [];
   let recentDistricts: string[] = [];
-  let recipients: string[] = [];
+  const queryTo = req.nextUrl.searchParams.get("to") || "";
+  let recipients: string[] = queryTo
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
   let shouldSendEmail = req.nextUrl.searchParams.get("sendEmail") !== "0";
 
   if (req.method === "POST") {

@@ -109,8 +109,23 @@ export default function AdminDashboardPage() {
   const [gateCode, setGateCode] = useState("");
   const [gateError, setGateError] = useState<string | null>(null);
 
+  const [serverEmailStatus, setServerEmailStatus] = useState<{
+    smtpConfigured: boolean;
+    hasAlertEmailTo: boolean;
+    serverRecipientCount: number;
+    usingSenderAsFallback: boolean;
+  } | null>(null);
+
   useEffect(() => {
     setSubscribers(getSavedGmailSubscribers());
+    fetch("/api/notify-email")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && typeof data.smtpConfigured === "boolean") {
+          setServerEmailStatus(data);
+        }
+      })
+      .catch(() => undefined);
   }, []);
 
   const handleGateSubmit = async (e: FormEvent) => {
@@ -921,6 +936,35 @@ export default function AdminDashboardPage() {
         {emailFeedback && (
           <div className="rounded-lg border border-[#3B82F6]/30 bg-[#3B82F6]/10 px-3 py-2 text-xs text-[#93C5FD]">
             {emailFeedback}
+          </div>
+        )}
+
+        {serverEmailStatus && (
+          <div
+            className={`rounded-lg border px-3 py-2 text-[11px] ${
+              serverEmailStatus.smtpConfigured && serverEmailStatus.hasAlertEmailTo
+                ? "border-[#10B981]/30 bg-[#10B981]/10 text-[#A7F3D0]"
+                : serverEmailStatus.smtpConfigured
+                ? "border-[#F59E0B]/30 bg-[#F59E0B]/10 text-[#FCD34D]"
+                : "border-[#EF4444]/30 bg-[#EF4444]/10 text-[#FCA5A5]"
+            }`}
+          >
+            {serverEmailStatus.smtpConfigured &&
+            serverEmailStatus.hasAlertEmailTo ? (
+              <span>
+                24/7 Server Gmail: <strong>FAOL</strong> — brauzer yopiq bo&apos;lsa ham har 15 daqiqada AI xabarlari Vercel&apos;dagi{" "}
+                <code>ALERT_EMAIL_TO</code> ({serverEmailStatus.serverRecipientCount} ta manzil) ga yuboriladi.
+              </span>
+            ) : serverEmailStatus.smtpConfigured ? (
+              <span>
+                Gmail SMTP ulangan, lekin brauzer yopiq holatda 24/7 shaxsiy Gmailingizga kelishi uchun Vercel → Environment Variables ga{" "}
+                <strong>ALERT_EMAIL_TO</strong> qo&apos;shing (hozir fon rejimida faqat <code>GMAIL_USER</code> ga yuboriladi).
+              </span>
+            ) : (
+              <span>
+                Gmail SMTP hali sozlanmagan (Vercel&apos;da <code>GMAIL_USER</code>, <code>GMAIL_APP_PASSWORD</code> va <code>ALERT_EMAIL_TO</code> kiriting).
+              </span>
+            )}
           </div>
         )}
       </section>

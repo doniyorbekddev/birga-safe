@@ -29,8 +29,8 @@ const UPVOTED_KEY = "birga_safe_upvoted_v1";
 const AUTOPILOT_ENABLED_KEY = "birga_safe_ai_autopilot_enabled_v1";
 const AUTOPILOT_EMAIL_ENABLED_KEY = "birga_safe_ai_autopilot_email_v1";
 const AUTOPILOT_INTERVAL_KEY = "birga_safe_ai_autopilot_interval_v1";
-const AUTOPILOT_LAST_EMAIL_AT_KEY = "birga_safe_ai_last_email_at_v1";
-const AUTO_EMAIL_COOLDOWN_MS = 5 * 60 * 1000; // 5 min cooldown for live auto ticks to stay safely within Gmail daily limits
+const AUTOPILOT_DAILY_EMAIL_KEY = "birga_safe_ai_daily_email_v1";
+const MAX_BROWSER_EMAILS_PER_DAY = 200;
 const BROADCAST_CHANNEL_NAME = "birga-safe-incidents-sync";
 const MAX_STORED_INCIDENTS = 60;
 
@@ -193,6 +193,7 @@ interface IncidentContextValue {
   nextRunInSec: number;
   isGeneratingRisk: boolean;
   aiGeneratedCount: number;
+  aiEmailsSentCount: number;
   lastAiIncident: Incident | null;
   lastAiEngine: string | null;
   lastAiEmailStatus: string | null;
@@ -232,6 +233,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
   const [autopilotIntervalSec, setAutopilotIntervalSec] = useState<number>(45);
   const [nextRunInSec, setNextRunInSec] = useState<number>(45);
   const [isGeneratingRisk, setIsGeneratingRisk] = useState<boolean>(false);
+  const [aiEmailsSentCount, setAiEmailsSentCount] = useState<number>(0);
   const [lastAiIncident, setLastAiIncident] = useState<Incident | null>(null);
   const [lastAiEngine, setLastAiEngine] = useState<string | null>(null);
   const [lastAiEmailStatus, setLastAiEmailStatus] = useState<string | null>(
@@ -506,24 +508,26 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
           .map((i) => i.district);
         const recipients = getSavedGmailSubscribers();
 
-        let shouldSendEmail = false;
-        if (autopilotEmailEnabled) {
-          if (forceEmail) {
-            shouldSendEmail = true;
-          } else {
-            let lastSentAt = 0;
-            try {
-              lastSentAt = Number(
-                localStorage.getItem(AUTOPILOT_LAST_EMAIL_AT_KEY) || "0"
-              );
-            } catch {
-              lastSentAt = 0;
-            }
-            if (Date.now() - lastSentAt >= AUTO_EMAIL_COOLDOWN_MS) {
-              shouldSendEmail = true;
+        const todayKey = new Date().toISOString().slice(0, 10);
+        let dailyCount = 0;
+        try {
+          const rawDaily = localStorage.getItem(AUTOPILOT_DAILY_EMAIL_KEY);
+          if (rawDaily) {
+            const parsed = JSON.parse(rawDaily) as {
+              date?: string;
+              count?: number;
+            };
+            if (parsed.date === todayKey && typeof parsed.count === "number") {
+              dailyCount = parsed.count;
             }
           }
+        } catch {
+          dailyCount = 0;
         }
+
+        const withinDailyLimit = dailyCount < MAX_BROWSER_EMAILS_PER_DAY;
+        const shouldSendEmail =
+          autopilotEmailEnabled && (forceEmail || withinDailyLimit);
 
         const res = await fetch("/api/ai-autopilot", {
           method: "POST",
@@ -541,6 +545,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
           ok?: boolean;
           incident?: Incident;
           engine?: string;
+          tashkentTime?: string;
           email?: { sent?: boolean; message?: string };
         };
 
@@ -555,13 +560,21 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
         });
         setLastAiIncident(generated);
         setLastAiEngine(data.engine || "predictive-ai-24-7");
+
         if (shouldSendEmail && data.email) {
-          setLastAiEmailStatus(data.email.message || null);
+          const stamp = data.tashkentTime || "";
+          setLastAiEmailStatus(
+            stamp
+              ? `${stamp} — ${data.email.message || ""}`
+              : data.email.message || null
+          );
           if (data.email.sent) {
+            const nextCount = dailyCount + 1;
+            setAiEmailsSentCount(nextCount);
             try {
               localStorage.setItem(
-                AUTOPILOT_LAST_EMAIL_AT_KEY,
-                String(Date.now())
+                AUTOPILOT_DAILY_EMAIL_KEY,
+                JSON.stringify({ date: todayKey, count: nextCount })
               );
             } catch {
               // ignore
@@ -569,9 +582,12 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
           }
         } else if (!autopilotEmailEnabled) {
           setLastAiEmailStatus("AI Gmail xabarnomalari o'chirilgan.");
-        } else {
-          setLastAiEmailStatus(null);
+        } else if (!withinDailyLimit) {
+          setLastAiEmailStatus(
+            `Kunlik Gmail himoya limiti (${MAX_BROWSER_EMAILS_PER_DAY}) ga yetildi.`
+          );
         }
+
         setNextRunInSec(autopilotIntervalSec);
         return generated;
       } catch (err) {
@@ -799,6 +815,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
         nextRunInSec,
         isGeneratingRisk,
         aiGeneratedCount,
+        aiEmailsSentCount,
         lastAiIncident,
         lastAiEngine,
         lastAiEmailStatus,

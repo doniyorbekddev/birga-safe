@@ -86,6 +86,7 @@ export default function HomePage() {
     nextRunInSec,
     isGeneratingRisk,
     aiGeneratedCount,
+    aiEmailsSentCount,
     lastAiIncident,
     lastAiEmailStatus,
     toggleAutopilot,
@@ -206,6 +207,11 @@ export default function HomePage() {
                 {aiGeneratedCount > 0 && (
                   <span className="rounded-md bg-[#3B82F6]/15 px-2 py-0.5 font-mono text-[10px] font-bold text-[#93C5FD] border border-[#3B82F6]/30">
                     AI yuklagan: {aiGeneratedCount} ta
+                  </span>
+                )}
+                {aiEmailsSentCount > 0 && (
+                  <span className="rounded-md bg-[#10B981]/15 px-2 py-0.5 font-mono text-[10px] font-bold text-[#10B981] border border-[#10B981]/30">
+                    Gmail: {aiEmailsSentCount} ta
                   </span>
                 )}
               </div>
