@@ -33,7 +33,7 @@ const AUTOPILOT_DAILY_EMAIL_KEY = "birga_safe_ai_daily_email_v1";
 const GUEST_SUBSCRIBED_EMAIL_KEY = "birga_safe_guest_email_v1";
 const MAX_BROWSER_EMAILS_PER_DAY = 30;
 const BROADCAST_CHANNEL_NAME = "birga-safe-incidents-sync";
-const MAX_STORED_INCIDENTS = 60;
+const MAX_STORED_INCIDENTS = 1000;
 
 interface SupabaseIncidentRow {
   id: string;
@@ -504,8 +504,16 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
     if (!isLoaded) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(incidents));
-    } catch (err) {
-      console.error("Failed to persist incidents to localStorage:", err);
+    } catch {
+      try {
+        // Fallback: keep all incidents but strip heavy base64 image previews from older entries
+        const compact = incidents.map((item, idx) =>
+          idx < 10 ? item : { ...item, imageUrl: null }
+        );
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(compact));
+      } catch (err) {
+        console.error("Failed to persist incidents to localStorage:", err);
+      }
     }
   }, [incidents, isLoaded]);
 

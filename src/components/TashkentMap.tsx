@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { MapContainer, TileLayer, Marker, Circle, useMap } from "react-leaflet";
 import L from "leaflet";
 import { Incident } from "@/types/incident";
@@ -122,7 +122,7 @@ export default function TashkentMap({
             : 360 + incident.riskScore * 2;
           const innerRadius = Math.round(outerRadius * 0.45);
           return (
-            <div key={`heat-${incident.id}`}>
+            <Fragment key={`heat-${incident.id}`}>
               <Circle
                 center={[incident.lat, incident.lng]}
                 radius={outerRadius}
@@ -141,7 +141,7 @@ export default function TashkentMap({
                   fillOpacity: mapMode === "heatmap" ? 0.36 : 0.2,
                 }}
               />
-            </div>
+            </Fragment>
           );
         })}
 
