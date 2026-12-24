@@ -70,10 +70,13 @@ export default function AdminDashboardPage() {
     resetDemoData,
     configIssue,
     autopilotEnabled,
+    autopilotEmailEnabled,
     nextRunInSec,
     aiGeneratedCount,
     isGeneratingRisk,
+    lastAiEmailStatus,
     toggleAutopilot,
+    toggleAutopilotEmail,
     triggerAiRiskNow,
   } = useIncidents();
   const {
@@ -508,20 +511,38 @@ export default function AdminDashboardPage() {
               </span>
             </div>
             <p className="text-xs text-gray-400 mt-0.5">
-              Server Cron (har 30 daq, 24/7) + Jonli AI-skaner yangi xavflarni avtomatik xaritaga joylaydi.
+              Server Cron (har 30 daq, 24/7) + Jonli AI-skaner yangi xavflarni avtomatik xaritaga joylaydi va Gmailga yuboradi.
             </p>
+            {lastAiEmailStatus && (
+              <div className="mt-1 inline-flex items-center gap-1.5 text-[11px] text-[#93C5FD]">
+                <Mail className="h-3 w-3 shrink-0" />
+                <span>{lastAiEmailStatus}</span>
+              </div>
+            )}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => void triggerAiRiskNow()}
+            onClick={toggleAutopilotEmail}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+              autopilotEmailEnabled
+                ? "border-[#3B82F6]/40 bg-[#3B82F6]/15 text-[#93C5FD] hover:bg-[#3B82F6]/25"
+                : "border-[#1F2937] bg-[#0B0F19] text-gray-400 hover:text-white"
+            }`}
+          >
+            <Mail className="h-3.5 w-3.5" />
+            <span>Gmail 24/7: {autopilotEmailEnabled ? "FAOL" : "O'CHIQ"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void triggerAiRiskNow(true)}
             disabled={isGeneratingRisk}
             className="btn-sheen inline-flex items-center gap-1.5 rounded-xl bg-[#10B981] px-3.5 py-2 text-xs font-bold text-[#0B0F19] hover:bg-[#059669] hover:text-white disabled:opacity-60"
           >
             <Sparkles className="h-3.5 w-3.5" />
             <span>
-              {isGeneratingRisk ? "AI yaratmoqda..." : "Hozir AI risk yaratish"}
+              {isGeneratingRisk ? "AI yaratmoqda..." : "Hozir AI risk + Gmail"}
             </span>
           </button>
           <button

@@ -24,6 +24,7 @@ import {
   Play,
   Pause,
   Sparkles,
+  Mail,
 } from "lucide-react";
 import { useIncidents } from "@/context/IncidentContext";
 import { Incident } from "@/types/incident";
@@ -80,12 +81,15 @@ export default function HomePage() {
     upvotedIds,
     toggleUpvote,
     autopilotEnabled,
+    autopilotEmailEnabled,
     autopilotIntervalSec,
     nextRunInSec,
     isGeneratingRisk,
     aiGeneratedCount,
     lastAiIncident,
+    lastAiEmailStatus,
     toggleAutopilot,
+    toggleAutopilotEmail,
     setAutopilotInterval,
     triggerAiRiskNow,
     dismissLastAiIncident,
@@ -139,7 +143,7 @@ export default function HomePage() {
   }, [incidents, selectedIncident]);
 
   const handleInstantAiRisk = async () => {
-    const created = await triggerAiRiskNow();
+    const created = await triggerAiRiskNow(true);
     if (created) {
       setActiveFilter("Barchasi");
       setDistrictFilter("Barchasi");
@@ -206,7 +210,7 @@ export default function HomePage() {
                 )}
               </div>
               <p className="mt-0.5 text-xs text-gray-400">
-                Sun&apos;iy intellekt Toshkent tumanlaridagi xavflarni 24/7 avtomatik tahlil qilib, to&apos;g&apos;ridan-to&apos;g&apos;ri xaritaga joylaydi.
+                Sun&apos;iy intellekt Toshkent tumanlaridagi xavflarni 24/7 avtomatik tahlil qilib, xaritaga joylaydi va Gmailga xabarnoma yuboradi.
               </p>
             </div>
           </div>
@@ -223,6 +227,20 @@ export default function HomePage() {
               <option value={90}>Har 90 soniya</option>
               <option value={300}>Har 5 daqiqa</option>
             </select>
+
+            <button
+              type="button"
+              onClick={toggleAutopilotEmail}
+              title="AI 24/7 yangi risk yaratganda Gmail xabarnoma yuborish"
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                autopilotEmailEnabled
+                  ? "border-[#3B82F6]/40 bg-[#3B82F6]/15 text-[#93C5FD] hover:bg-[#3B82F6]/25"
+                  : "border-[#1F2937] bg-[#0B0F19] text-gray-400 hover:text-white"
+              }`}
+            >
+              <Mail className="h-3.5 w-3.5" />
+              <span>Gmail: {autopilotEmailEnabled ? "FAOL" : "O'CHIQ"}</span>
+            </button>
 
             <button
               type="button"
@@ -260,14 +278,22 @@ export default function HomePage() {
       {/* Live AI Auto-Detection Notification Banner */}
       {lastAiIncident && (
         <div className="animate-slide-up-pop flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-xl border border-[#3B82F6]/40 bg-[#3B82F6]/10 px-4 py-2.5 text-xs">
-          <div className="flex items-center gap-2 text-gray-200 min-w-0">
-            <Bot className="h-4 w-4 text-[#3B82F6] shrink-0" />
-            <span className="truncate">
-              <strong className="text-[#93C5FD]">AI Avtopilot 24/7</strong>{" "}
-              yangi xavfni xaritaga joyladi:{" "}
-              <strong className="text-white">{lastAiIncident.title}</strong> (
-              {lastAiIncident.riskScore}/100 • {lastAiIncident.agency})
-            </span>
+          <div className="flex flex-col gap-0.5 min-w-0">
+            <div className="flex items-center gap-2 text-gray-200 min-w-0">
+              <Bot className="h-4 w-4 text-[#3B82F6] shrink-0" />
+              <span className="truncate">
+                <strong className="text-[#93C5FD]">AI Avtopilot 24/7</strong>{" "}
+                yangi xavfni xaritaga joyladi:{" "}
+                <strong className="text-white">{lastAiIncident.title}</strong> (
+                {lastAiIncident.riskScore}/100 • {lastAiIncident.agency})
+              </span>
+            </div>
+            {lastAiEmailStatus && (
+              <div className="flex items-center gap-1.5 pl-6 text-[11px] text-[#93C5FD]">
+                <Mail className="h-3 w-3 shrink-0" />
+                <span>{lastAiEmailStatus}</span>
+              </div>
+            )}
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <button

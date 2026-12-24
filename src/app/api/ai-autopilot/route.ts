@@ -7,6 +7,7 @@ import {
   ResponsibleAgency,
   RiskLevelText,
 } from "@/types/incident";
+import { sendIncidentEmail } from "@/lib/sendIncidentEmail";
 
 export const maxDuration = 30;
 export const dynamic = "force-dynamic";
@@ -391,18 +392,30 @@ function buildSmartAutopilotRisk(
 async function runAutopilot(req: NextRequest) {
   let recentTitles: string[] = [];
   let recentDistricts: string[] = [];
+  let recipients: string[] = [];
+  let shouldSendEmail = req.nextUrl.searchParams.get("sendEmail") !== "0";
 
   if (req.method === "POST") {
     try {
       const body = (await req.json()) as {
         recentTitles?: string[];
         recentDistricts?: string[];
+        recipients?: string[];
+        sendEmail?: boolean;
       };
       if (Array.isArray(body.recentTitles)) {
         recentTitles = body.recentTitles.slice(0, 12);
       }
       if (Array.isArray(body.recentDistricts)) {
         recentDistricts = body.recentDistricts.slice(0, 5);
+      }
+      if (Array.isArray(body.recipients)) {
+        recipients = body.recipients.filter(
+          (e): e is string => typeof e === "string"
+        );
+      }
+      if (typeof body.sendEmail === "boolean") {
+        shouldSendEmail = body.sendEmail;
       }
     } catch {
       // optional body
@@ -441,6 +454,9 @@ async function runAutopilot(req: NextRequest) {
 
   const chosen =
     geminiResult || buildSmartAutopilotRisk(recentTitles, timeInfo.period);
+  const engine = geminiResult
+    ? `gemini:${geminiResult.model}`
+    : "predictive-ai-24-7";
 
   const incident: Incident = {
     id: generateIncidentId(),
@@ -466,14 +482,43 @@ async function runAutopilot(req: NextRequest) {
     upvotes: 1,
   };
 
-  const savedToSupabase = await persistToSupabase(incident);
+  const [savedToSupabase, emailResult] = await Promise.all([
+    persistToSupabase(incident),
+    shouldSendEmail
+      ? sendIncidentEmail({
+          id: incident.id,
+          title: incident.title,
+          category: incident.category,
+          riskScore: incident.riskScore,
+          riskLevel: incident.riskLevel,
+          agency: incident.agency,
+          district: incident.district,
+          mahalla: incident.mahalla,
+          address: incident.address,
+          description: incident.description,
+          lat: incident.lat,
+          lng: incident.lng,
+          status: incident.status,
+          recipients,
+          isAutopilot: true,
+          engine,
+          tashkentTime: timeInfo.formatted,
+        })
+      : Promise.resolve({
+          sent: false,
+          mode: "unconfigured" as const,
+          recipients: [],
+          message: "Gmail xabarnoma pauzada (keyingi siklda yuboriladi).",
+        }),
+  ]);
 
   return NextResponse.json({
     ok: true,
     incident,
-    engine: geminiResult ? `gemini:${geminiResult.model}` : "predictive-ai-24-7",
+    engine,
     tashkentTime: timeInfo.formatted,
     savedToSupabase,
+    email: emailResult,
   });
 }
 
