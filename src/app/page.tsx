@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useEffect, FormEvent } from "react";
+import { useMemo, useState, FormEvent } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
@@ -28,7 +28,6 @@ import {
   BellRing,
 } from "lucide-react";
 import { useIncidents } from "@/context/IncidentContext";
-import { useAuth } from "@/context/AuthContext";
 import { Incident } from "@/types/incident";
 import { TASHKENT_DISTRICTS } from "@/data/districts";
 import { IncidentVisualPlaceholder } from "@/components/IncidentVisualPlaceholder";
@@ -100,7 +99,6 @@ export default function HomePage() {
     triggerAiRiskNow,
     dismissLastAiIncident,
   } = useIncidents();
-  const { user } = useAuth();
 
   const [activeFilter, setActiveFilter] = useState<FilterOption>("Barchasi");
   const [districtFilter, setDistrictFilter] = useState<string>("Barchasi");
@@ -114,12 +112,6 @@ export default function HomePage() {
     ok: boolean;
     message: string;
   } | null>(null);
-
-  useEffect(() => {
-    if (user?.email && !guestSubscribedEmail && !guestEmailInput) {
-      setGuestEmailInput(user.email);
-    }
-  }, [user, guestSubscribedEmail, guestEmailInput]);
 
   const handleGuestSubscribe = async (e: FormEvent) => {
     e.preventDefault();
